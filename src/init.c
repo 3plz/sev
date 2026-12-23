@@ -135,16 +135,17 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char *argv[]) {
     }
 #endif
 
+    // Must run before scheme_init(), since init.scm can create buffers (e.g. *Messages*).
+    if (!buffer_list_init()) {
+        fprintf(stderr, "Failed to initialise buffer list.");
+        return SDL_APP_FAILURE;
+    }
+
     scheme_init(state);
 
     if (!state_io_load(state)) {
         SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION,
                     "state_io_load failed; starting with empty state");
-    }
-
-    if (!buffer_list_init()) {
-        fprintf(stderr, "Failed to initialise buffer list.");
-        return SDL_APP_FAILURE;
     }
 
     if (!minibuf_init(state)) {
