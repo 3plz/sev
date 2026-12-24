@@ -366,7 +366,7 @@ bool buffer_read(void) {
     buf->is_modified = false;
 
     point_set(count_to_location(0));
-    if (buf->ts.parser) ts_buffer_parse(buf);
+    if (buf->ts.parser || buf->ts.c_lexer) ts_buffer_parse(buf);
 
     return true;
 }

@@ -218,6 +218,7 @@ sexp scm_ts_tree_string(sexp ctx, sexp self, sexp n);
 sexp scm_ts_enable(sexp ctx, sexp self, sexp n);
 sexp scm_ts_disable(sexp ctx, sexp self, sexp n);
 sexp scm_ts_enable_json(sexp ctx, sexp self, sexp n);
+sexp scm_ts_enable_c(sexp ctx, sexp self, sexp n);
 
 // --- lsp/lsp_client.c ---
 sexp scm_lsp_start(sexp ctx, sexp self, sexp n, sexp scmd);

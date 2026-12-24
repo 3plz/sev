@@ -1,5 +1,6 @@
 #pragma once
 
+#include <stdbool.h>
 #include <tree_sitter/api.h>
 #include "gap.h"
 #include "line.h"
@@ -12,6 +13,7 @@ typedef struct {
     uint32_t          changed_ranges_count;
     TSQuery          *hl_query;
     uint32_t          last_edit_byte;        // start byte of most recent edit
+    bool              c_lexer;               // true when using built-in C/C++ lexer
 } TSState;
 
 typedef struct Buffer Buffer;
@@ -38,5 +40,6 @@ void ts_buffer_free(Buffer *buf);
 // Enable tree-sitter for buf (init + full parse). No-op if already enabled.
 void ts_buffer_enable(Buffer *buf);
 void ts_buffer_enable_json(Buffer *buf);
+void ts_buffer_enable_c(Buffer *buf);
 // Disable tree-sitter for buf (free parser/tree, clear all hl spans).
 void ts_buffer_disable(Buffer *buf);

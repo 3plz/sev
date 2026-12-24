@@ -5,6 +5,7 @@
 #include "treesitter.h"
 #include "buffer.h"
 #include "buffer_type.h"
+#include "c_highlight.h"
 #include "line.h"
 #include "../../vendored/tree-sitter-scheme/bindings/c/tree-sitter-scheme.h"
 #include "../../vendored/tree-sitter-json/bindings/c/tree-sitter-json.h"
@@ -195,6 +196,10 @@ void ts_buffer_edit(Buffer *buf,
 }
 
 void ts_buffer_reparse(Buffer *buf) {
+    if (buf->ts.c_lexer) {
+        c_buffer_highlight(buf);
+        return;
+    }
     if (!buf->ts.parser || !buf->ts.tree) return;
 
     TSInput input = {
@@ -252,6 +257,10 @@ void ts_buffer_init(Buffer *buf) {
 }
 
 void ts_buffer_parse(Buffer *buf) {
+    if (buf->ts.c_lexer) {
+        c_buffer_highlight(buf);
+        return;
+    }
     if (!buf->ts.parser) return;
 
     TSInput input = {
@@ -511,6 +520,20 @@ sexp scm_ts_enable_json(sexp ctx, sexp self, sexp n) {
     return SEXP_VOID;
 }
 
+void ts_buffer_enable_c(Buffer *buf) {
+    if (!buf || buf->ts.c_lexer) return;
+    ts_buffer_free(buf);
+    buf->ts.c_lexer = true;
+    c_buffer_highlight(buf);
+}
+
+sexp scm_ts_enable_c(sexp ctx, sexp self, sexp n) {
+    (void)ctx; (void)self; (void)n;
+    Buffer *buf = buffer_get_current();
+    if (buf) ts_buffer_enable_c(buf);
+    return SEXP_VOID;
+}
+
 sexp scm_ts_tree_string(sexp ctx, sexp self, sexp n) {
     Buffer *buf = buffer_get_current();
     if (!buf || !buf->ts.tree)
@@ -529,5 +552,6 @@ void ts_buffer_free(Buffer *buf) {
     if (buf->ts.hl_query) { ts_query_delete(buf->ts.hl_query); buf->ts.hl_query = NULL; }
     if (buf->ts.tree)     { ts_tree_delete(buf->ts.tree);      buf->ts.tree     = NULL; }
     if (buf->ts.parser)   { ts_parser_delete(buf->ts.parser);  buf->ts.parser   = NULL; }
+    buf->ts.c_lexer = false;
     // Per-line hl_spans are freed by line_table_destroy() in buffer_free().
 }
