@@ -4,6 +4,7 @@
 #include "state.h"
 #include "state_io.h"
 #include "file_scanner.h"
+#include "lsp/lsp.h"
 #include "clay/renderer.h"
 #include "display/pane.h"
 #include "text/buffer.h"
@@ -23,6 +24,7 @@ void SDL_AppQuit(void *appstate, SDL_AppResult result) {
     if (state) {
         scanner_shutdown(&state->scanner);
         scanner_free(&state->scanner);
+        lsp_manager_shutdown(&state->lsp);
         if (result == SDL_APP_SUCCESS) {
             state_io_save(state);
         }

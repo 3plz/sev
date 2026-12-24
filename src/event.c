@@ -20,6 +20,7 @@
 #include "display/tooltip.h"
 #include "display/vline.h"
 #include "file_scanner.h"
+#include "lsp/lsp.h"
 #include "state_io.h"
 #include "text/buffer.h"
 
@@ -138,6 +139,8 @@ SDL_AppResult SDL_AppEvent(void *appstate, SDL_Event *event) {
             }
         } else if (event->user.code == TOOLTIP_SHOW_EVENT) {
             tooltip_handle_show(state);
+        } else if (event->user.code == LSP_EVENT) {
+            // Wakeup only; SDL_AppIterate() drains LSP messages and debounce timers.
         } else if (event->user.code == FOLDER_DIALOG_EVENT) {
             if (state->pending_folder_dialog[0]) {
                 if (chdir(state->pending_folder_dialog) == 0) {

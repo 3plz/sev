@@ -21,6 +21,7 @@
 #include "state.h"
 #include "state_io.h"
 #include "file_scanner.h"
+#include "lsp/lsp.h"
 #include "cursor_flash.h"
 #include "clay/init.h"
 #include "command/keymap.h"
@@ -160,6 +161,11 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char *argv[]) {
 
     if (!scanner_init(&state->scanner)) {
         fprintf(stderr, "Failed to initialise file scanner.");
+        return SDL_APP_FAILURE;
+    }
+
+    if (!lsp_manager_init(&state->lsp)) {
+        fprintf(stderr, "Failed to initialise LSP manager.");
         return SDL_APP_FAILURE;
     }
 

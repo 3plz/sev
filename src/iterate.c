@@ -3,6 +3,7 @@
 
 #include "state.h"
 #include "file_scanner.h"
+#include "lsp/lsp.h"
 #include "clay/renderer.h"
 #include "display/layout.h"
 #include "display/pane.h"
@@ -27,6 +28,12 @@ SDL_AppResult SDL_AppIterate(void *appstate) {
     state->render_gen++;
 
     if (scanner_drain(&state->scanner) && state->minibuf.active) {
+        SDL_Event ev = {0};
+        ev.type = SDL_EVENT_USER;
+        SDL_PushEvent(&ev);
+    }
+
+    if (lsp_manager_tick(state)) {
         SDL_Event ev = {0};
         ev.type = SDL_EVENT_USER;
         SDL_PushEvent(&ev);

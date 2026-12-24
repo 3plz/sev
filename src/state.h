@@ -9,6 +9,7 @@
 #include <chibi/eval.h>
 
 #include "file_scanner.h"
+#include "lsp/lsp.h"
 
 #include "clay/renderer.h"
 #include "command/keyevent.h"
@@ -230,6 +231,7 @@ typedef struct AppState {
     WhichKeyState which_key;
     TooltipState  tooltip;
     FileScanner   scanner;
+    LspManager    lsp;
 
     char pending_folder_dialog[PATH_MAX];
 
