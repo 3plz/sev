@@ -5,17 +5,21 @@
 #include <limits.h>
 #include <SDL3/SDL.h>
 
-#define QUEUE_CAP       1024
-#define DRAIN_PER_FRAME  256
+#define DRAIN_PER_FRAME 512
 
 typedef struct {
     char *path;     // full relative path; heap-allocated, owned by FileIndex after drain
     char *basename; // pointer into path at filename start
 } FileEntry;
 
+typedef struct PathNode {
+    char            *path;
+    struct PathNode *next;
+} PathNode;
+
 typedef struct {
-    char      *items[QUEUE_CAP];
-    int        head, tail;
+    PathNode  *head;
+    PathNode  *tail;
     SDL_Mutex *mutex;
 } PathQueue;
 
@@ -26,11 +30,12 @@ typedef struct {
 } FileIndex;
 
 typedef struct {
-    PathQueue    queue;
-    FileIndex    index;
-    SDL_Thread  *thread;
-    SDL_AtomicInt stop;          // set to 1 by main thread to signal stop
-    char         root[PATH_MAX];
+    PathQueue     queue;
+    FileIndex     index;
+    SDL_Thread   *thread;
+    SDL_AtomicInt stop;           // set to 1 by main thread to signal stop
+    SDL_AtomicInt wakeup_pending; // coalesces SDL_EVENT_USER wakeups
+    char          root[PATH_MAX];
 } FileScanner;
 
 bool scanner_init(FileScanner *scanner);    // one-time init: creates mutex only

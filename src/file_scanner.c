@@ -8,37 +8,65 @@
 
 // ---- Queue ------------------------------------------------------------------
 
-static void queue_push(PathQueue *q, char *path) {
-    SDL_LockMutex(q->mutex);
-    int next_tail = (q->tail + 1) % QUEUE_CAP;
-    if (next_tail == q->head) {
-        // Queue full — drop the path
-        SDL_UnlockMutex(q->mutex);
+static void push_wakeup(void) {
+    SDL_Event ev = {0};
+    ev.type = SDL_EVENT_USER;
+    SDL_PushEvent(&ev);
+}
+
+static void queue_push(FileScanner *scanner, char *path) {
+    PathQueue *q = &scanner->queue;
+    PathNode *node = malloc(sizeof(PathNode));
+    if (!node) {
         free(path);
         return;
     }
-    q->items[q->tail] = path;
-    q->tail = next_tail;
+    node->path = path;
+    node->next = NULL;
+
+    SDL_LockMutex(q->mutex);
+    if (q->tail) q->tail->next = node;
+    else         q->head = node;
+    q->tail = node;
     SDL_UnlockMutex(q->mutex);
+
+    if (SDL_CompareAndSwapAtomicInt(&scanner->wakeup_pending, 0, 1))
+        push_wakeup();
 }
 
 static char *queue_pop(PathQueue *q) {
     SDL_LockMutex(q->mutex);
-    if (q->head == q->tail) {
+    PathNode *node = q->head;
+    if (!node) {
         SDL_UnlockMutex(q->mutex);
         return NULL;
     }
-    char *path = q->items[q->head];
-    q->head = (q->head + 1) % QUEUE_CAP;
+    q->head = node->next;
+    if (!q->head) q->tail = NULL;
     SDL_UnlockMutex(q->mutex);
+
+    char *path = node->path;
+    free(node);
     return path;
+}
+
+static bool queue_has_items(PathQueue *q) {
+    SDL_LockMutex(q->mutex);
+    bool has = q->head != NULL;
+    SDL_UnlockMutex(q->mutex);
+    return has;
 }
 
 // ---- Directory scanner ------------------------------------------------------
 
-static bool should_skip(const char *name) {
-    if (name[0] == '.') return true;                      // hidden files/dirs and "." ".."
+static bool should_skip_dir(const char *name) {
     if (strcmp(name, "node_modules") == 0) return true;
+    if (strcmp(name, "vendored") == 0)     return true;
+    if (strcmp(name, "build") == 0)        return true;
+    if (strncmp(name, "build-", 6) == 0)   return true;
+    if (strcmp(name, "out") == 0)          return true;
+    if (strcmp(name, "dist") == 0)         return true;
+    if (strcmp(name, "target") == 0)       return true;
     return false;
 }
 
@@ -54,7 +82,7 @@ static void scan_dir(FileScanner *scanner, const char *dir_path, int depth) {
 
     while ((entry = readdir(d)) != NULL) {
         if (SDL_GetAtomicInt(&scanner->stop)) break;
-        if (should_skip(entry->d_name)) continue;
+        if (entry->d_name[0] == '.') continue; // hidden files/dirs and "." ".."
 
         // Build absolute path for this entry
         size_t dir_len  = strlen(dir_path);
@@ -80,7 +108,8 @@ static void scan_dir(FileScanner *scanner, const char *dir_path, int depth) {
         }
 
         if (is_dir) {
-            scan_dir(scanner, abs, depth + 1);
+            if (!should_skip_dir(entry->d_name))
+                scan_dir(scanner, abs, depth + 1);
             free(abs);
         } else if (is_reg) {
             // Build relative path by stripping the root prefix (and trailing slash)
@@ -91,15 +120,8 @@ static void scan_dir(FileScanner *scanner, const char *dir_path, int depth) {
             free(abs);
             if (!rel) continue;
 
-            // basename is the last '/' component
-            char *basename = strrchr(rel, '/');
-            if (basename) basename++;
-            else basename = rel;
-
-            // Allocate a FileEntry-ready path; store basename offset inline
-            // queue_push takes ownership of rel
-            // We temporarily pack basename as a sentinel: we'll recompute it on drain
-            queue_push(&scanner->queue, rel);
+            // queue_push takes ownership of rel; basename is recomputed on drain
+            queue_push(scanner, rel);
         } else {
             free(abs);
         }
@@ -119,6 +141,7 @@ static int scanner_thread_fn(void *data) {
 bool scanner_init(FileScanner *scanner) {
     memset(scanner, 0, sizeof(*scanner));
     SDL_SetAtomicInt(&scanner->stop, 0);
+    SDL_SetAtomicInt(&scanner->wakeup_pending, 0);
     scanner->queue.mutex = SDL_CreateMutex();
     return scanner->queue.mutex != NULL;
 }
@@ -144,11 +167,14 @@ void scanner_restart(FileScanner *scanner) {
     while ((path = queue_pop(&scanner->queue)) != NULL)
         free(path);
 
-    // Reset stop flag and capture new root from cwd
+    // Reset flags and capture new root from cwd
     SDL_SetAtomicInt(&scanner->stop, 0);
-    getcwd(scanner->root, sizeof(scanner->root));
+    SDL_SetAtomicInt(&scanner->wakeup_pending, 0);
+    if (!getcwd(scanner->root, sizeof(scanner->root)))
+        scanner->root[0] = '\0';
 
-    scanner->thread = SDL_CreateThread(scanner_thread_fn, "file-scanner", scanner);
+    if (scanner->root[0])
+        scanner->thread = SDL_CreateThread(scanner_thread_fn, "file-scanner", scanner);
 }
 
 bool scanner_drain(FileScanner *scanner) {
@@ -172,6 +198,12 @@ bool scanner_drain(FileScanner *scanner) {
         char *bn    = strrchr(path, '/');
         e->basename = bn ? bn + 1 : path;
         added = true;
+    }
+
+    SDL_SetAtomicInt(&scanner->wakeup_pending, 0);
+    if (queue_has_items(&scanner->queue) &&
+        SDL_CompareAndSwapAtomicInt(&scanner->wakeup_pending, 0, 1)) {
+        push_wakeup();
     }
     return added;
 }
