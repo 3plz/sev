@@ -58,6 +58,7 @@ set(SRC_FILES
     src/text/var.c
     src/text/jump_list.c
     src/text/treesitter.c
+    src/text/c_highlight.c
     src/platform/dpi.c
 )
 
