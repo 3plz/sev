@@ -13,6 +13,7 @@
 #include "scheme.h"
 #include "scheme_bindings.h"
 #include "../file_scanner.h"
+#include "../lsp/lsp.h"
 #include "../text/buffer.h"
 #include "../text/buffer_type.h"
 #include "../text/var.h"
@@ -179,6 +180,7 @@ static sexp scm_set_buffer_file_name(sexp ctx, sexp self, sexp n, sexp sname) {
 
 static sexp scm_buffer_write(sexp ctx, sexp self, sexp n) {
     bool ok = buffer_write();
+    if (ok) lsp_on_buffer_save(G, buffer_get_current());
     return ok ? SEXP_TRUE : SEXP_FALSE;
 }
 
@@ -207,6 +209,7 @@ static sexp scm_buffer_insert(sexp ctx, sexp self, sexp n, sexp sname) {
 
 static sexp scm_buffer_read(sexp ctx, sexp self, sexp n) {
     bool ok = buffer_read();
+    if (ok) lsp_on_buffer_open(G, buffer_get_current());
     return ok ? SEXP_TRUE : SEXP_FALSE;
 }
 
@@ -556,6 +559,13 @@ void scheme_init(AppState *state) {
 
     // File scanner primitives
     SDEF("%scanner-start!", 0, scm_scanner_start);
+
+    // LSP primitives
+    SDEF("%lsp-start!",     1, scm_lsp_start);
+    SDEF("%lsp-stop!",      0, scm_lsp_stop);
+    SDEF("%lsp-stop-all!",  0, scm_lsp_stop_all);
+    SDEF("%lsp-hover",      0, scm_lsp_hover);
+    SDEF("%lsp-definition", 0, scm_lsp_definition);
 
     // Which-key primitives
     SDEF("%which-key-toggle", 0, scm_which_key_toggle);

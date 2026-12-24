@@ -14,6 +14,7 @@
 #include "../command/keymap.h"
 #include "../command/message.h"
 #include "../command/scheme_internal.h"
+#include "../lsp/lsp.h"
 #include "../text/buffer.h"
 #include "../text/buffer_type.h"
 
@@ -489,6 +490,7 @@ sexp scm_buffer_close(sexp ctx, sexp self, sexp n, sexp sname) {
     }
 
     sync_active_buffer();
+    lsp_on_buffer_close(G, buf);
     buffer_delete(buf);
     return SEXP_TRUE;
 }

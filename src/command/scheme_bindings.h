@@ -218,3 +218,10 @@ sexp scm_ts_tree_string(sexp ctx, sexp self, sexp n);
 sexp scm_ts_enable(sexp ctx, sexp self, sexp n);
 sexp scm_ts_disable(sexp ctx, sexp self, sexp n);
 sexp scm_ts_enable_json(sexp ctx, sexp self, sexp n);
+
+// --- lsp/lsp_client.c ---
+sexp scm_lsp_start(sexp ctx, sexp self, sexp n, sexp scmd);
+sexp scm_lsp_stop(sexp ctx, sexp self, sexp n);
+sexp scm_lsp_stop_all(sexp ctx, sexp self, sexp n);
+sexp scm_lsp_hover(sexp ctx, sexp self, sexp n);
+sexp scm_lsp_definition(sexp ctx, sexp self, sexp n);
