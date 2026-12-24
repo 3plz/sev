@@ -35,5 +35,6 @@
     replace-backspace
     replace-forward-char replace-backward-char
     replace-shift-forward-char replace-shift-backward-char
-    search-replace-next search-replace-all)
+    search-replace-next search-replace-all
+    lsp-start lsp-stop lsp-stop-all lsp-hover lsp-definition)
   (include "built-in.scm"))

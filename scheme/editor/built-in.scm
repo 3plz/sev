@@ -346,3 +346,31 @@ Toggle regex matching in the search bar."
 (defcommand (search-replace-all)
   "search: replace all matches\nReplace every match in the buffer with the replacement string."
   (%search-replace-all!))
+
+;; LSP commands (command palette only)
+(defcommand (lsp-start)
+  "lsp: start server\nPrompt for an LSP server command (defaults to clangd) and attach current buffer."
+  (interactive)
+  (minibuffer-read "LSP command (default clangd): "
+    (lambda (cmd)
+      (%lsp-start! (if (string=? cmd "") "clangd" cmd)))))
+
+(defcommand (lsp-stop)
+  "lsp: stop server\nStop the LSP server attached to the current buffer."
+  (interactive)
+  (%lsp-stop!))
+
+(defcommand (lsp-stop-all)
+  "lsp: stop all servers\nStop every running LSP server."
+  (interactive)
+  (%lsp-stop-all!))
+
+(defcommand (lsp-hover)
+  "lsp: hover\nRequest hover information at point."
+  (interactive)
+  (%lsp-hover))
+
+(defcommand (lsp-definition)
+  "lsp: go to definition\nJump to the definition of the symbol at point."
+  (interactive)
+  (%lsp-definition))
