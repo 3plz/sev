@@ -10,6 +10,7 @@
 #include "vline.h"
 #include "text_surface.h"
 #include "../clay/renderer.h"
+#include "../lsp/lsp.h"
 #include "../text/buffer.h"
 #include "../text/buffer_type.h"
 #include "../text/diff.h"
@@ -79,12 +80,17 @@ static int tri_pool_idx = 0;
 static ScissoredRectData srch_pool[SEARCH_RECT_POOL_SIZE];
 static int srch_pool_idx = 0;
 
+#define DIAG_RECT_POOL_SIZE 512
+static ScissoredRectData diag_pool[DIAG_RECT_POOL_SIZE];
+static int diag_pool_idx = 0;
+
 #define LNUM_STR_LEN 12
 
 void buf_render_reset(void) {
     sel_pool_idx  = 0;
     tri_pool_idx  = 0;
     srch_pool_idx = 0;
+    diag_pool_idx = 0;
     match_range_pool_idx = 0;
 }
 
@@ -728,6 +734,80 @@ static void BufRender_SearchCell(BufRenderCtx *ctx, size_t i, VisualLine *vl) {
     }
 }
 
+static void BufRender_DiagnosticsCell(BufRenderCtx *ctx, size_t i, VisualLine *vl) {
+    size_t diag_count = 0;
+    const LspDiagnostic *diags = lsp_get_diagnostics(ctx->state, ctx->buf, &diag_count);
+    if (!diags || diag_count == 0) return;
+
+    size_t line_start = vl->byte_start;
+    size_t line_end   = vl->byte_end;
+    size_t log_idx    = line_index_at(ctx->lt, line_start);
+    size_t log_start  = ctx->lt->lines[log_idx].start;
+    size_t log_end    = ctx->lt->lines[log_idx].end;
+    while (log_end > log_start &&
+           (ctx->chars[log_end - 1] == '\n' || ctx->chars[log_end - 1] == '\r'))
+        log_end--;
+    size_t log_len = log_end - log_start;
+
+    const float underline_h = 2.0f;
+    for (size_t d = 0; d < diag_count; d++) {
+        const LspDiagnostic *dg = &diags[d];
+        if (log_idx < dg->start_line || log_idx > dg->end_line) continue;
+
+        size_t ds = (log_idx == dg->start_line)
+            ? log_start + lsp_utf16_col_to_utf8_byte(ctx->chars + log_start, log_len, dg->start_char)
+            : log_start;
+        size_t de = (log_idx == dg->end_line)
+            ? log_start + lsp_utf16_col_to_utf8_byte(ctx->chars + log_start, log_len, dg->end_char)
+            : log_end;
+
+        if (de <= ds) de = (ds < log_end) ? ds + 1 : ds;
+        if (de < line_start || ds > line_end) continue;
+
+        size_t hl_start = ds > line_start ? ds : line_start;
+        size_t hl_end   = de < line_end   ? de : line_end;
+
+        float diag_x = 0.0f;
+        if (hl_start > line_start) {
+            diag_x = text_measure_tab_aware(&ctx->state->rendererData, ctx->font_id, ctx->font_size,
+                                            ctx->chars + line_start,
+                                            hl_start - line_start, ctx->tab_width);
+        }
+        float diag_w = (hl_end > hl_start)
+            ? text_measure_tab_aware(&ctx->state->rendererData, ctx->font_id, ctx->font_size,
+                                     ctx->chars + hl_start,
+                                     hl_end - hl_start, ctx->tab_width)
+            : 6.0f * ctx->state->ui.scale_factor;
+        if (diag_w <= 0.0f || diag_pool_idx >= DIAG_RECT_POOL_SIZE) continue;
+
+        sexp role = ctx->state->ui.roles.diff_deleted;
+        if (dg->severity == 2)      role = ctx->state->ui.roles.mode_pending;
+        else if (dg->severity == 3) role = ctx->state->ui.roles.hl_function;
+        else if (dg->severity == 4) role = ctx->state->ui.roles.text_faded;
+
+        ScissoredRectData *dr = &diag_pool[diag_pool_idx++];
+        dr->type   = CUSTOM_TYPE_SCISSORED_RECT;
+        dr->clip_x = ctx->box.x + ctx->padding + ctx->gutter_width;
+        dr->clip_y = ctx->box.y;
+        dr->clip_w = ctx->box.width - ctx->padding - ctx->gutter_width;
+        dr->clip_h = ctx->text_height;
+        dr->color  = ui_resolve_color(ctx->state, role);
+        CLAY(CLAY_IDI_LOCAL("Diag", (int32_t)(i * 128 + (int32_t)d)), {
+            .floating = {
+                .attachTo = CLAY_ATTACH_TO_PARENT,
+                .offset   = { .x = diag_x, .y = (float)ctx->line_height - underline_h }
+            },
+            .layout = {
+                .sizing = {
+                    .width  = CLAY_SIZING_FIXED(diag_w),
+                    .height = CLAY_SIZING_FIXED(underline_h)
+                }
+            },
+            .custom = { .customData = dr },
+        }) {}
+    }
+}
+
 // Emit a segment [seg_s, seg_e) that may contain tab characters, emitting text and tab blocks.
 #define EMIT_SEGMENT(seg_s, seg_e, role_expr) do { \
     TextStyle _er_style = ui_resolve_text_style(ctx->state, (role_expr), \
@@ -844,6 +924,7 @@ static void BufRender_TextRow(BufRenderCtx *ctx, size_t i) {
         BufRender_SelectionCell(ctx, i, vl);
         BufRender_SearchCell(ctx, i, vl);
         BufRender_TextCell(ctx, vl);
+        BufRender_DiagnosticsCell(ctx, i, vl);
     }
 }
 
