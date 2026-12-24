@@ -706,6 +706,7 @@ void scheme_init(AppState *state) {
         "%minibuffer-select-next %minibuffer-select-prev "
         "%minibuffer-activate-file-picker "
         "%scanner-start! "
+        "%lsp-start! %lsp-stop! %lsp-stop-all! %lsp-hover %lsp-definition "
         "%which-key-toggle "
         "%record-command-usage %update-recent-project! %chdir %open-recent-project! %show-open-folder-dialog "
         "%jump-push! %jump-backward! %jump-forward! "
