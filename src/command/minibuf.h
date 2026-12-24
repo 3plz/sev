@@ -8,6 +8,9 @@ bool minibuf_init(AppState *state);
 // Re-filter provider items and preview the new selection after a minibuffer edit.
 void minibuf_refresh_after_edit(AppState *state);
 
+// Re-filter the active file picker list if it is currently open.
+void minibuf_refresh_file_picker(AppState *state);
+
 // Palette hit-testing. minibuf_item_at returns an absolute index into items[],
 // or -1 when the point isn't over an item row.
 bool minibuf_point_in_palette(AppState *state, float x, float y);

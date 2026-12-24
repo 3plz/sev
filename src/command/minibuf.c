@@ -733,6 +733,14 @@ void minibuf_refresh_after_edit(AppState *state) {
     preview_selected(state);
 }
 
+void minibuf_refresh_file_picker(AppState *state) {
+    if (!state->minibuf.active || state->minibuf.provider != file_picker_provider)
+        return;
+    char *raw = buffer_text(state->minibuf.buf);
+    file_picker_provider(state, raw ? raw : "");
+    free(raw);
+}
+
 // ---- Mouse hit-testing ------------------------------------------------------
 
 bool minibuf_point_in_palette(AppState *state, float x, float y) {
