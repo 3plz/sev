@@ -89,7 +89,15 @@
 (define *auto-mode-alist*
   (list (cons "scm" scheme-mode)
         (cons "sld" scheme-mode)
-        (cons "json" json-mode)))
+        (cons "json" json-mode)
+        (cons "c" c-mode)
+        (cons "h" c-mode)
+        (cons "cc" c-mode)
+        (cons "cpp" c-mode)
+        (cons "cxx" c-mode)
+        (cons "hpp" c-mode)
+        (cons "hh" c-mode)
+        (cons "hxx" c-mode)))
 
 ;; Activate the appropriate major mode for the current buffer based on filename.
 (define (set-auto-mode!)

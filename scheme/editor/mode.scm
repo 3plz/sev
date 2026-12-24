@@ -223,6 +223,14 @@
   (%ts-enable-json!)
   (set-major-mode! 'json-mode))
 
+;; C/C++ major mode — activates built-in basic lexer highlighting
+(define-major-mode 'c-mode "C/C++" 'plaintext-icon)
+(set-mode-parent! 'c-mode 'prog-mode)
+(defun (c-mode)
+  "Enable C/C++ mode in the current buffer."
+  (%ts-enable-c!)
+  (set-major-mode! 'c-mode))
+
 ;; Line number display
 (define-minor-mode 'display-line-numbers-mode)
 
