@@ -4,9 +4,6 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define JSMN_STATIC
-#include "../../vendored/jsmn.h"
-
 // Growable dynamic string buffer for building JSON-RPC payloads.
 typedef struct {
     char  *data;
@@ -26,18 +23,23 @@ void lsp_sb_append_json_str(LspStrBuf *sb, const char *s);
 // Transfers ownership of internal NUL-terminated buffer to caller (NULL on OOM).
 char *lsp_sb_take(LspStrBuf *sb);
 
+struct jsmntok;
+
 // Parsed JSON document backed by jsmn with dynamically resized token array.
 typedef struct {
-    const char *src;
-    size_t      src_len;
-    jsmntok_t  *tokens;
-    int         count;
-    int         cap;
+    const char     *src;
+    size_t          src_len;
+    struct jsmntok *tokens;
+    int             count;
+    int             cap;
 } LspJsonDoc;
 
 bool lsp_json_parse(LspJsonDoc *doc, const char *src, size_t len);
 void lsp_json_free(LspJsonDoc *doc);
 
+bool lsp_json_tok_is_obj(const LspJsonDoc *doc, int tok_idx);
+bool lsp_json_tok_is_arr(const LspJsonDoc *doc, int tok_idx);
+bool lsp_json_tok_is_str(const LspJsonDoc *doc, int tok_idx);
 int  lsp_json_tok_len(const LspJsonDoc *doc, int tok_idx);
 bool lsp_json_tok_eq(const LspJsonDoc *doc, int tok_idx, const char *s);
 int  lsp_json_subtree_size(const LspJsonDoc *doc, int tok_idx);

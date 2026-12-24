@@ -1,5 +1,8 @@
 #include "lsp_json.h"
 
+#define JSMN_STATIC
+#include "../../vendored/jsmn.h"
+
 #include <errno.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -169,6 +172,21 @@ bool lsp_json_parse(LspJsonDoc *doc, const char *src, size_t len) {
 void lsp_json_free(LspJsonDoc *doc) {
     free(doc->tokens);
     memset(doc, 0, sizeof(*doc));
+}
+
+bool lsp_json_tok_is_obj(const LspJsonDoc *doc, int tok_idx) {
+    return doc && tok_idx >= 0 && tok_idx < doc->count &&
+           doc->tokens[tok_idx].type == JSMN_OBJECT;
+}
+
+bool lsp_json_tok_is_arr(const LspJsonDoc *doc, int tok_idx) {
+    return doc && tok_idx >= 0 && tok_idx < doc->count &&
+           doc->tokens[tok_idx].type == JSMN_ARRAY;
+}
+
+bool lsp_json_tok_is_str(const LspJsonDoc *doc, int tok_idx) {
+    return doc && tok_idx >= 0 && tok_idx < doc->count &&
+           doc->tokens[tok_idx].type == JSMN_STRING;
 }
 
 int lsp_json_tok_len(const LspJsonDoc *doc, int tok_idx) {

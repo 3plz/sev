@@ -676,17 +676,16 @@ void lsp_free_diagnostics_result(LspDiagnosticsResult *res) {
 
 static void append_hover_item(LspStrBuf *sb, const LspJsonDoc *doc, int idx) {
     if (idx < 0 || idx >= doc->count) return;
-    const jsmntok_t *t = &doc->tokens[idx];
-    if (t->type == JSMN_STRING) {
+    if (lsp_json_tok_is_str(doc, idx)) {
         char *s = lsp_json_tok_strdup(doc, idx);
         if (s && s[0]) {
             if (sb->len > 0) lsp_sb_append_str(sb, "\n\n");
             lsp_sb_append_str(sb, s);
         }
         free(s);
-    } else if (t->type == JSMN_OBJECT) {
+    } else if (lsp_json_tok_is_obj(doc, idx)) {
         int val_idx = lsp_json_obj_get(doc, idx, "value");
-        if (val_idx >= 0 && doc->tokens[val_idx].type == JSMN_STRING) {
+        if (val_idx >= 0 && lsp_json_tok_is_str(doc, val_idx)) {
             char *s = lsp_json_tok_strdup(doc, val_idx);
             if (s && s[0]) {
                 if (sb->len > 0) lsp_sb_append_str(sb, "\n\n");
@@ -713,16 +712,14 @@ static char *trim_whitespace_inplace(char *s) {
 }
 
 char *lsp_parse_hover_result(const LspJsonDoc *doc, int result_idx) {
-    if (!doc || result_idx < 0 || result_idx >= doc->count) return NULL;
-    if (doc->tokens[result_idx].type != JSMN_OBJECT) return NULL;
+    if (!doc || !lsp_json_tok_is_obj(doc, result_idx)) return NULL;
 
     int contents_idx = lsp_json_obj_get(doc, result_idx, "contents");
     if (contents_idx < 0 || contents_idx >= doc->count) return NULL;
 
     LspStrBuf sb;
     lsp_sb_init(&sb);
-    const jsmntok_t *ct = &doc->tokens[contents_idx];
-    if (ct->type == JSMN_ARRAY) {
+    if (lsp_json_tok_is_arr(doc, contents_idx)) {
         int n = lsp_json_arr_len(doc, contents_idx);
         for (int i = 0; i < n; i++)
             append_hover_item(&sb, doc, lsp_json_arr_get(doc, contents_idx, i));
@@ -733,8 +730,7 @@ char *lsp_parse_hover_result(const LspJsonDoc *doc, int result_idx) {
 }
 
 static bool parse_single_location(const LspJsonDoc *doc, int obj_idx, LspLocation *out) {
-    if (obj_idx < 0 || obj_idx >= doc->count) return false;
-    if (doc->tokens[obj_idx].type != JSMN_OBJECT) return false;
+    if (!doc || !lsp_json_tok_is_obj(doc, obj_idx)) return false;
 
     // LocationLink has targetUri + targetSelectionRange/targetRange
     int uri_idx = lsp_json_obj_get(doc, obj_idx, "targetUri");
@@ -768,10 +764,9 @@ bool lsp_parse_definition_result(const LspJsonDoc *doc, int result_idx,
     memset(out, 0, sizeof(*out));
     if (!doc || result_idx < 0 || result_idx >= doc->count) return false;
 
-    const jsmntok_t *rt = &doc->tokens[result_idx];
-    if (rt->type == JSMN_OBJECT)
+    if (lsp_json_tok_is_obj(doc, result_idx))
         return parse_single_location(doc, result_idx, out);
-    if (rt->type == JSMN_ARRAY) {
+    if (lsp_json_tok_is_arr(doc, result_idx)) {
         int n = lsp_json_arr_len(doc, result_idx);
         for (int i = 0; i < n; i++) {
             int item_idx = lsp_json_arr_get(doc, result_idx, i);

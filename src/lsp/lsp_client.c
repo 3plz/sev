@@ -535,7 +535,7 @@ static void jump_to_location(AppState *state, const LspLocation *loc) {
 
 static void handle_server_message(AppState *state, LspServer *srv, const char *json, size_t len) {
     LspJsonDoc doc;
-    if (!lsp_json_parse(&doc, json, len) || doc.tokens[0].type != JSMN_OBJECT) {
+    if (!lsp_json_parse(&doc, json, len) || !lsp_json_tok_is_obj(&doc, 0)) {
         lsp_json_free(&doc);
         return;
     }
