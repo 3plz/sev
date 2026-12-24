@@ -11,6 +11,9 @@ set(SRC_FILES
     src/quit.c
     src/state_io.c
     src/file_scanner.c
+    src/lsp/lsp_json.c
+    src/lsp/lsp_protocol.c
+    src/lsp/lsp_client.c
     src/clay/renderer.c
     src/clay/init.c
     src/command/keyboard.c
