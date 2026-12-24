@@ -1006,7 +1006,7 @@ bool lsp_start(AppState *state, const char *cmdline) {
         message_echo(msg);
     } else if (spawned) {
         char msg[256];
-        snprintf(msg, sizeof(msg), "LSP starting: %s (%s)", cmd, root);
+        snprintf(msg, sizeof(msg), "LSP starting: %.64s (%.160s)", cmd, root);
         message_echo(msg);
     }
     return true;
