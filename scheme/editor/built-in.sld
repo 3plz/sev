@@ -36,5 +36,10 @@
     replace-forward-char replace-backward-char
     replace-shift-forward-char replace-shift-backward-char
     search-replace-next search-replace-all
-    lsp-start lsp-stop lsp-stop-all lsp-hover lsp-definition lsp-install)
+    lsp-start lsp-stop lsp-stop-all lsp-hover lsp-definition lsp-install
+    terminal-toggle-horizontal terminal-toggle-vertical
+    terminal-open-horizontal terminal-open-vertical
+    terminal-close terminal-kill terminal-restart terminal-clear
+    terminal-focus terminal-focus-editor
+    terminal-new-tab terminal-close-tab terminal-next-tab terminal-prev-tab)
   (include "built-in.scm"))

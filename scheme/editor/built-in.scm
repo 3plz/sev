@@ -387,3 +387,74 @@ Toggle regex matching in the search bar."
   "lsp: install\nSelect a language to install an LSP server for."
   (interactive)
   (%minibuffer-activate-lsp-install))
+
+;; Terminal commands
+(defcommand (terminal-toggle-horizontal)
+  "terminal: toggle horizontal\nOpen or close the terminal docked horizontally at the bottom."
+  (interactive)
+  (%terminal-toggle-horizontal!))
+
+(defcommand (terminal-toggle-vertical)
+  "terminal: toggle vertical\nOpen or close the terminal docked vertically on the right."
+  (interactive)
+  (%terminal-toggle-vertical!))
+
+(defcommand (terminal-open-horizontal)
+  "terminal: open horizontal\nOpen and focus the terminal docked horizontally at the bottom."
+  (interactive)
+  (%terminal-open-horizontal!))
+
+(defcommand (terminal-open-vertical)
+  "terminal: open vertical\nOpen and focus the terminal docked vertically on the right."
+  (interactive)
+  (%terminal-open-vertical!))
+
+(defcommand (terminal-close)
+  "terminal: close\nHide the terminal panel without stopping the shell."
+  (interactive)
+  (%terminal-close!))
+
+(defcommand (terminal-kill)
+  "terminal: kill\nTerminate the terminal shell process and close the panel."
+  (interactive)
+  (%terminal-kill!))
+
+(defcommand (terminal-restart)
+  "terminal: restart\nRestart the terminal shell process."
+  (interactive)
+  (%terminal-restart!))
+
+(defcommand (terminal-clear)
+  "terminal: clear\nClear the terminal screen and scrollback history."
+  (interactive)
+  (%terminal-clear!))
+
+(defcommand (terminal-focus)
+  "terminal: focus\nFocus the terminal panel (opening it if hidden)."
+  (interactive)
+  (%terminal-focus!))
+
+(defcommand (terminal-focus-editor)
+  "terminal: focus editor\nReturn keyboard focus from the terminal to the editor."
+  (interactive)
+  (%terminal-focus-editor!))
+
+(defcommand (terminal-new-tab)
+  "terminal: new tab\nOpen a new terminal tab."
+  (interactive)
+  (%terminal-new-tab!))
+
+(defcommand (terminal-close-tab)
+  "terminal: close tab\nClose the active terminal tab."
+  (interactive)
+  (%terminal-close-tab!))
+
+(defcommand (terminal-next-tab)
+  "terminal: next tab\nSwitch to the next terminal tab."
+  (interactive)
+  (%terminal-next-tab!))
+
+(defcommand (terminal-prev-tab)
+  "terminal: previous tab\nSwitch to the previous terminal tab."
+  (interactive)
+  (%terminal-prev-tab!))

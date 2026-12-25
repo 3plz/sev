@@ -227,3 +227,19 @@ sexp scm_lsp_stop(sexp ctx, sexp self, sexp n);
 sexp scm_lsp_stop_all(sexp ctx, sexp self, sexp n);
 sexp scm_lsp_hover(sexp ctx, sexp self, sexp n);
 sexp scm_lsp_definition(sexp ctx, sexp self, sexp n);
+
+// --- terminal/terminal.c ---
+sexp scm_terminal_toggle_horizontal(sexp ctx, sexp self, sexp n);
+sexp scm_terminal_toggle_vertical(sexp ctx, sexp self, sexp n);
+sexp scm_terminal_open_horizontal(sexp ctx, sexp self, sexp n);
+sexp scm_terminal_open_vertical(sexp ctx, sexp self, sexp n);
+sexp scm_terminal_close(sexp ctx, sexp self, sexp n);
+sexp scm_terminal_kill(sexp ctx, sexp self, sexp n);
+sexp scm_terminal_restart(sexp ctx, sexp self, sexp n);
+sexp scm_terminal_clear(sexp ctx, sexp self, sexp n);
+sexp scm_terminal_focus(sexp ctx, sexp self, sexp n);
+sexp scm_terminal_focus_editor(sexp ctx, sexp self, sexp n);
+sexp scm_terminal_new_tab(sexp ctx, sexp self, sexp n);
+sexp scm_terminal_close_tab(sexp ctx, sexp self, sexp n);
+sexp scm_terminal_next_tab(sexp ctx, sexp self, sexp n);
+sexp scm_terminal_prev_tab(sexp ctx, sexp self, sexp n);

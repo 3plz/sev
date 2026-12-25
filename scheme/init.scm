@@ -60,6 +60,22 @@
 (set-key! base-t-map "h" 'theme-picker)
 (bind-prefix! base-spc-map "t" base-t-map)
 
+;; SPC T — terminal operations
+(define term-map (make-keymap))
+(%set-keymap-name! term-map "terminal")
+(set-key! term-map "h" 'terminal-toggle-horizontal)
+(set-key! term-map "v" 'terminal-toggle-vertical)
+(set-key! term-map "t" 'terminal-focus)
+(set-key! term-map "c" 'terminal-close)
+(set-key! term-map "k" 'terminal-kill)
+(set-key! term-map "r" 'terminal-restart)
+(set-key! term-map "l" 'terminal-clear)
+(set-key! term-map "n" 'terminal-new-tab)
+(set-key! term-map "x" 'terminal-close-tab)
+(set-key! term-map "]" 'terminal-next-tab)
+(set-key! term-map "[" 'terminal-prev-tab)
+(bind-prefix! base-spc-map "T" term-map)
+
 ;; ── Pane keymap ───────────────────────────────────────────────────────────────
 ;; Bindings that only make sense when at least one pane is open.
 ;; The C dispatch layer inserts this into the lookup chain only when

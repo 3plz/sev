@@ -14,6 +14,7 @@
 #include "scheme_bindings.h"
 #include "../file_scanner.h"
 #include "../lsp/lsp.h"
+#include "../terminal/terminal.h"
 #include "../text/buffer.h"
 #include "../text/buffer_type.h"
 #include "../text/var.h"
@@ -569,6 +570,22 @@ void scheme_init(AppState *state) {
     SDEF("%lsp-hover",      0, scm_lsp_hover);
     SDEF("%lsp-definition", 0, scm_lsp_definition);
 
+    // Terminal primitives
+    SDEF("%terminal-toggle-horizontal!", 0, scm_terminal_toggle_horizontal);
+    SDEF("%terminal-toggle-vertical!",   0, scm_terminal_toggle_vertical);
+    SDEF("%terminal-open-horizontal!",   0, scm_terminal_open_horizontal);
+    SDEF("%terminal-open-vertical!",     0, scm_terminal_open_vertical);
+    SDEF("%terminal-close!",             0, scm_terminal_close);
+    SDEF("%terminal-kill!",              0, scm_terminal_kill);
+    SDEF("%terminal-restart!",           0, scm_terminal_restart);
+    SDEF("%terminal-clear!",             0, scm_terminal_clear);
+    SDEF("%terminal-focus!",             0, scm_terminal_focus);
+    SDEF("%terminal-focus-editor!",      0, scm_terminal_focus_editor);
+    SDEF("%terminal-new-tab!",           0, scm_terminal_new_tab);
+    SDEF("%terminal-close-tab!",         0, scm_terminal_close_tab);
+    SDEF("%terminal-next-tab!",          0, scm_terminal_next_tab);
+    SDEF("%terminal-prev-tab!",          0, scm_terminal_prev_tab);
+
     // Which-key primitives
     SDEF("%which-key-toggle", 0, scm_which_key_toggle);
 
@@ -709,6 +726,12 @@ void scheme_init(AppState *state) {
         "%minibuffer-activate-file-picker "
         "%scanner-start! "
         "%lsp-start! %lsp-stop! %lsp-stop-all! %lsp-hover %lsp-definition "
+        "%terminal-toggle-horizontal! %terminal-toggle-vertical! "
+        "%terminal-open-horizontal! %terminal-open-vertical! "
+        "%terminal-close! %terminal-kill! %terminal-restart! %terminal-clear! "
+        "%terminal-focus! %terminal-focus-editor! "
+        "%terminal-new-tab! %terminal-close-tab! "
+        "%terminal-next-tab! %terminal-prev-tab! "
         "%which-key-toggle "
         "%record-command-usage %update-recent-project! %chdir %open-recent-project! %show-open-folder-dialog "
         "%jump-push! %jump-backward! %jump-forward! "
