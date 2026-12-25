@@ -37,10 +37,13 @@ void bar_strings_push(char *p) {
 void ModePill(AppState *state, Buffer *buf) {
     CachedRoles roles = state->ui.roles;
 
-    bool is_welcome = (state->input.current_focus == FOCUS_WELCOME);
+    bool is_welcome  = (state->input.current_focus == FOCUS_WELCOME);
+    bool is_terminal = (state->input.current_focus == FOCUS_TERMINAL);
 
     const char* modeStr = "Normal";
-    if (buf && !is_welcome) {
+    if (is_terminal) {
+        modeStr = "Terminal";
+    } else if (buf && !is_welcome) {
         sexp mode_symbol = sexp_intern(state->chibi.ctx, "mode-name", -1);
         sexp mode_val = vartable_get(buffer_get_locals(buf), mode_symbol, SEXP_FALSE);
         modeStr = sexp_to_cstring(state->chibi.ctx, mode_val, "ERROR");
@@ -52,13 +55,16 @@ void ModePill(AppState *state, Buffer *buf) {
         .isStaticallyAllocated = true
     };
 
-    ModeIconEntry *icon = (buf && !is_welcome) ? mode_icon_for_current_buffer() : mode_icon_get("vim-normal-mode");
-    Clay_Color mode_bg = icon
-        ? ui_resolve_color(state, icon->role_mode_bg)
-        : ui_resolve_color(state, roles.mode_normal);
-    Clay_Color label_color = icon
-        ? ui_resolve_color(state, icon->role_label)
-        : (Clay_Color){255, 0, 255, 255};
+    ModeIconEntry *icon = is_terminal ? NULL
+        : ((buf && !is_welcome) ? mode_icon_for_current_buffer() : mode_icon_get("vim-normal-mode"));
+    Clay_Color mode_bg = is_terminal
+        ? ui_resolve_color(state, roles.mode_command)
+        : (icon ? ui_resolve_color(state, icon->role_mode_bg)
+                : ui_resolve_color(state, roles.mode_normal));
+    Clay_Color label_color = is_terminal
+        ? ui_resolve_color(state, roles.label_command)
+        : (icon ? ui_resolve_color(state, icon->role_label)
+                : (Clay_Color){255, 0, 255, 255});
 
     CLAY(CLAY_ID("Mode Name"), {
         .layout = {
@@ -316,7 +322,8 @@ void CursorPosition(AppState* state, Buffer *buf, Clay_Color text_color) {
 
 void StatusBar(AppState *state) {
     Buffer *buf = buffer_get_current();
-    if (!buf && state->input.current_focus != FOCUS_WELCOME) return;
+    if (!buf && state->input.current_focus != FOCUS_WELCOME &&
+        state->input.current_focus != FOCUS_TERMINAL) return;
 
     CachedRoles roles = state->ui.roles;
 

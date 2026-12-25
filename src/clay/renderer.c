@@ -503,6 +503,13 @@ void SDL_Clay_RenderClayCommands(Clay_SDL3RendererData *rendererData, Clay_Rende
                 int *type_ptr = (int *)rcmd->renderData.custom.customData;
                 if (!type_ptr) break;
 
+                if (*type_ptr == CUSTOM_TYPE_TERMINAL) {
+                    TerminalRenderData *tr = (TerminalRenderData *)type_ptr;
+                    if (tr->draw)
+                        tr->draw(rendererData, &rect, tr->ctx);
+                    break;
+                }
+
                 if (*type_ptr == CUSTOM_TYPE_TRIANGLE) {
                     TriangleRenderData *t = (TriangleRenderData *)type_ptr;
                     float x0 = rect.x, y0 = rect.y;

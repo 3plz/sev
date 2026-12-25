@@ -3,6 +3,7 @@
 #include "icon.h"
 #include "minibuf.h"
 #include "pane.h"
+#include "terminal.h"
 #include "welcome.h"
 #include "status.h"
 #include "theme.h"
@@ -83,15 +84,26 @@ Clay_RenderCommandArray create_app_layout(AppState *state, float delta_time) {
     }) {
         GlobalHeader(state);
         Pane *root = pane_get_root();
-        if (!root) {
-            WelcomePane(state);
-        } else {
-            CLAY(CLAY_ID("Root Pane Area"), {
-                .layout = { .sizing = layoutExpand },
-                .border = { .width = { .top = 1 }, .color = ui_resolve_color(state, state->ui.roles.border_inactive) }
-            }) {
-                PaneContent(state, root, 1, 0, 0);
+        bool term_vis = state->terminal.visible;
+        bool term_horiz = (state->terminal.dock == TERM_DOCK_HORIZONTAL);
+        CLAY(CLAY_ID("Main Split Container"), {
+            .layout = {
+                .sizing = layoutExpand,
+                .layoutDirection = (term_vis && !term_horiz) ? CLAY_LEFT_TO_RIGHT : CLAY_TOP_TO_BOTTOM,
             }
+        }) {
+            if (!root) {
+                WelcomePane(state);
+            } else {
+                CLAY(CLAY_ID("Root Pane Area"), {
+                    .layout = { .sizing = layoutExpand },
+                    .border = { .width = { .top = 1 }, .color = ui_resolve_color(state, state->ui.roles.border_inactive) }
+                }) {
+                    PaneContent(state, root, 1, 0, 0);
+                }
+            }
+            if (term_vis)
+                TerminalPanel(state);
         }
         StatusBar(state);
     }

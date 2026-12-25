@@ -24,6 +24,7 @@ typedef enum {
     CUSTOM_TYPE_CURSOR,
     CUSTOM_TYPE_SCISSORED_RECT,
     CUSTOM_TYPE_TRIANGLE,
+    CUSTOM_TYPE_TERMINAL,
 } CustomRenderType;
 
 typedef enum {
@@ -71,6 +72,12 @@ typedef struct {
     int        half;   // TriangleHalf
     Clay_Color color;
 } TriangleRenderData;
+
+typedef struct {
+    int type;   // CUSTOM_TYPE_TERMINAL (must be first field)
+    void (*draw)(Clay_SDL3RendererData *rd, const SDL_FRect *rect, void *ctx);
+    void *ctx;
+} TerminalRenderData;
 
 void SDL_Clay_RenderClayCommands(Clay_SDL3RendererData *rendererData, Clay_RenderCommandArray *rcommands);
 void SDL_Clay_DestroyTextCache(void);
