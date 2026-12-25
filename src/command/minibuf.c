@@ -307,6 +307,96 @@ sexp scm_minibuffer_activate_major_modes(sexp ctx, sexp self, sexp n) {
     return ret;
 }
 
+// ---- LSP install provider ---------------------------------------------------
+
+static const LspInstallLangInfo *lsp_install_selected_lang = NULL;
+
+static void lsp_install_provider(AppState *state, const char *input) {
+    if (state->minibuf.all_item_count == 0) {
+        int n = lsp_install_lang_count();
+        for (int i = 0; i < n && state->minibuf.all_item_count < MINIBUF_ITEMS_MAX; i++) {
+            const LspInstallLangInfo *lang = lsp_install_lang_at(i);
+            if (!lang) continue;
+            MinibufItem *item = &state->minibuf.all_items[state->minibuf.all_item_count++];
+            memset(item, 0, sizeof(*item));
+            strncpy(item->label,    lang->name, MINIBUF_LABEL_MAX - 1);
+            strncpy(item->sym_name, lang->name, MINIBUF_LABEL_MAX - 1);
+        }
+    }
+    filter_items(state, input);
+}
+
+static void lsp_install_server_provider(AppState *state, const char *input) {
+    if (state->minibuf.all_item_count == 0 && lsp_install_selected_lang) {
+        const LspInstallLangInfo *lang = lsp_install_selected_lang;
+        for (int i = 0; i < lang->server_count && state->minibuf.all_item_count < MINIBUF_ITEMS_MAX; i++) {
+            const LspInstallServerInfo *srv = &lang->servers[i];
+            MinibufItem *item = &state->minibuf.all_items[state->minibuf.all_item_count++];
+            memset(item, 0, sizeof(*item));
+            strncpy(item->label,    srv->id, MINIBUF_LABEL_MAX - 1);
+            strncpy(item->sym_name, srv->id, MINIBUF_LABEL_MAX - 1);
+            if (lsp_install_is_installed(&state->lsp_install, srv->id))
+                strncpy(item->suffix, "[installed]", MINIBUF_LABEL_MAX - 1);
+            else if (srv->kind == LSP_INSTALL_KIND_MANUAL)
+                strncpy(item->suffix, "[manual]", MINIBUF_LABEL_MAX - 1);
+        }
+    }
+    filter_items(state, input);
+}
+
+static void lsp_install_server_submit(sexp ctx, sexp sym) {
+    if (!sexp_symbolp(sym)) return;
+    sexp str = sexp_symbol_to_string(ctx, sym);
+    lsp_install_start(G, sexp_string_data(str));
+}
+
+static void lsp_install_lang_select(sexp ctx, sexp sym) {
+    if (!sexp_symbolp(sym)) return;
+    sexp str = sexp_symbol_to_string(ctx, sym);
+    const char *name = sexp_string_data(str);
+    int n = lsp_install_lang_count();
+    const LspInstallLangInfo *lang = NULL;
+    for (int i = 0; i < n; i++) {
+        const LspInstallLangInfo *cand = lsp_install_lang_at(i);
+        if (cand && strcmp(cand->name, name) == 0) {
+            lang = cand;
+            break;
+        }
+    }
+    if (!lang || lang->server_count == 0) return;
+
+    lsp_install_selected_lang = lang;
+    G->minibuf.provider       = lsp_install_server_provider;
+    G->minibuf.preview_action = NULL;
+    G->minibuf.submit_action  = lsp_install_server_submit;
+    G->minibuf.all_item_count = 0;
+    G->minibuf.item_count     = 0;
+    G->minibuf.selected       = 0;
+    G->minibuf.item_scroll    = 0;
+
+    char prompt_buf[MINIBUF_PROMPT_MAX];
+    snprintf(prompt_buf, sizeof(prompt_buf), "Install %s LSP server...", lang->name);
+    sexp prompt = sexp_c_string(ctx, prompt_buf, -1);
+    scm_minibuffer_activate(ctx, SEXP_FALSE, SEXP_FALSE, prompt, SEXP_FALSE, SEXP_FALSE);
+    lsp_install_server_provider(G, "");
+}
+
+sexp scm_minibuffer_activate_lsp_install(sexp ctx, sexp self, sexp n) {
+    lsp_install_selected_lang = NULL;
+    G->minibuf.provider       = lsp_install_provider;
+    G->minibuf.preview_action = NULL;
+    G->minibuf.submit_action  = lsp_install_lang_select;
+    G->minibuf.all_item_count = 0;
+    G->minibuf.item_count     = 0;
+    G->minibuf.selected       = 0;
+    G->minibuf.item_scroll    = 0;
+
+    sexp prompt = sexp_c_string(ctx, "Install LSP server...", -1);
+    sexp ret = scm_minibuffer_activate(ctx, self, n, prompt, SEXP_FALSE, SEXP_FALSE);
+    lsp_install_provider(G, "");
+    return ret;
+}
+
 static void theme_confirm(sexp ctx, sexp sym) {
     sexp fn = sexp_env_ref(ctx, G->chibi.env,
                             sexp_intern(ctx, "theme-display-name", -1), SEXP_FALSE);

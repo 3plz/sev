@@ -554,6 +554,7 @@ void scheme_init(AppState *state) {
     SDEF("%minibuffer-activate-describe-variable", 0, scm_minibuffer_activate_describe_variable);
     SDEF("%minibuffer-activate-themes",           0, scm_minibuffer_activate_themes);
     SDEF("%minibuffer-activate-major-modes!",     0, scm_minibuffer_activate_major_modes);
+    SDEF("%minibuffer-activate-lsp-install",      0, scm_minibuffer_activate_lsp_install);
     SDEF("%minibuffer-select-next",       0, scm_minibuffer_select_next);
     SDEF("%minibuffer-select-prev",       0, scm_minibuffer_select_prev);
     SDEF("%minibuffer-activate-file-picker", 0, scm_minibuffer_activate_file_picker);
@@ -703,7 +704,7 @@ void scheme_init(AppState *state) {
         "%minibuffer-activate-commands %minibuffer-activate-describe-function "
         "%minibuffer-activate-describe-command "
         "%minibuffer-activate-describe-variable %minibuffer-activate-themes "
-        "%minibuffer-activate-major-modes! "
+        "%minibuffer-activate-major-modes! %minibuffer-activate-lsp-install "
         "%minibuffer-select-next %minibuffer-select-prev "
         "%minibuffer-activate-file-picker "
         "%scanner-start! "

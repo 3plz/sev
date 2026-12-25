@@ -382,3 +382,8 @@ Toggle regex matching in the search bar."
   "lsp: go to definition\nJump to the definition of the symbol at point."
   (interactive)
   (%lsp-definition))
+
+(defcommand (lsp-install)
+  "lsp: install\nSelect a language to install an LSP server for."
+  (interactive)
+  (%minibuffer-activate-lsp-install))
