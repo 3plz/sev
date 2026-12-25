@@ -14,6 +14,12 @@ set(SRC_FILES
     src/lsp/lsp_json.c
     src/lsp/lsp_protocol.c
     src/lsp/lsp_client.c
+    src/lsp/install/install_paths.c
+    src/lsp/install/install_proc.c
+    src/lsp/install/install_registry.c
+    src/lsp/install/install_runtime.c
+    src/lsp/install/install_manifest.c
+    src/lsp/install/lsp_install.c
     src/clay/renderer.c
     src/clay/init.c
     src/command/keyboard.c
