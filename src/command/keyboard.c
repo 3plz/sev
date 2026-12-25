@@ -95,6 +95,11 @@ static bool is_non_text_key(SDL_Keycode k) {
     case SDLK_RIGHT:
     case SDLK_UP:
     case SDLK_DOWN:
+    case SDLK_HOME:
+    case SDLK_END:
+    case SDLK_PAGEUP:
+    case SDLK_PAGEDOWN:
+    case SDLK_INSERT:
         return true;
     default:
         return false;

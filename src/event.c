@@ -21,6 +21,7 @@
 #include "display/vline.h"
 #include "file_scanner.h"
 #include "lsp/lsp.h"
+#include "terminal/terminal.h"
 #include "state_io.h"
 #include "text/buffer.h"
 
@@ -141,6 +142,8 @@ SDL_AppResult SDL_AppEvent(void *appstate, SDL_Event *event) {
             tooltip_handle_show(state);
         } else if (event->user.code == LSP_EVENT) {
             // Wakeup only; SDL_AppIterate() drains LSP messages and debounce timers.
+        } else if (event->user.code == TERMINAL_EVENT) {
+            // Wakeup only; SDL_AppIterate() drains PTY output.
         } else if (event->user.code == FOLDER_DIALOG_EVENT) {
             if (state->pending_folder_dialog[0]) {
                 if (chdir(state->pending_folder_dialog) == 0) {
@@ -178,6 +181,19 @@ SDL_AppResult SDL_AppEvent(void *appstate, SDL_Event *event) {
         // The palette owns the mouse while it is open, same as for clicks.
         if (state->minibuf.active) {
             minibuf_hover_update(state, x, y);
+            break;
+        }
+
+        // Terminal dock divider drag.
+        if (state->terminal.dragging_divider && state->input.mouse_button_down) {
+            int win_w = 0, win_h = 0;
+            SDL_GetWindowSizeInPixels(state->window, &win_w, &win_h);
+            float hscale = state->ui.dpi_scale * UI_PRESCALE;
+            float header_h = 28.0f * hscale;
+            float status_h = 18.0f * state->ui.scale_factor;
+            terminal_divider_drag_update(&state->terminal, x, y,
+                                         (float)win_w, (float)win_h,
+                                         header_h, status_h);
             break;
         }
 
@@ -271,6 +287,19 @@ SDL_AppResult SDL_AppEvent(void *appstate, SDL_Event *event) {
             state->input.middle_pressed_this_frame = true;
         if (event->button.button == SDL_BUTTON_LEFT && event->button.clicks == 2)
             state->input.left_double_click_this_frame = true;
+
+        // Check terminal divider and panel before editor splits/buffers.
+        if (terminal_point_in_divider(&state->terminal, x, y)) {
+            state->terminal.dragging_divider = true;
+            break;
+        }
+        if (terminal_point_in_panel(&state->terminal, x, y)) {
+            terminal_focus(state);
+            break;
+        }
+        if (state->input.current_focus == FOCUS_TERMINAL) {
+            terminal_unfocus(state);
+        }
 
         // Check split divider before scrollbar/buffer.
         Pane *split_hit = pane_split_at_coords(pane_get_root(), x, y);
@@ -375,6 +404,7 @@ SDL_AppResult SDL_AppEvent(void *appstate, SDL_Event *event) {
         state->input.scrollbar_drag_pane  = NULL;
         state->input.hscrollbar_drag_pane = NULL;
         state->input.split_drag_pane      = NULL;
+        state->terminal.dragging_divider  = false;
         break;
 
     case SDL_EVENT_MOUSE_WHEEL:
@@ -395,6 +425,13 @@ SDL_AppResult SDL_AppEvent(void *appstate, SDL_Event *event) {
                 minibuf_hover_update(state, mx, my);
                 break;
             }
+        }
+
+        // Scroll the terminal scrollback when wheel is over the terminal panel.
+        if (terminal_point_in_panel(&state->terminal, event->wheel.mouse_x, event->wheel.mouse_y)) {
+            if (event->wheel.y != 0)
+                terminal_scroll(&state->terminal, (int)(event->wheel.y * 3.0f));
+            break;
         }
 
         // Scroll the buffer pane under the mouse cursor.

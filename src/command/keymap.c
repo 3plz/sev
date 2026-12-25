@@ -12,6 +12,7 @@
 #include "../text/buffer.h"
 #include "../display/pane.h"
 #include "../display/search.h"
+#include "../terminal/terminal.h"
 
 KeyEvent last_event;
 
@@ -334,6 +335,12 @@ record_macro:
 
 void key_dispatch(AppState *state, const KeyEvent *ev) {
     last_event = *ev;
+
+    if (state->input.current_focus == FOCUS_TERMINAL) {
+        reset_key_state(state);
+        terminal_handle_key_event(state, ev);
+        return;
+    }
 
     if (state->input.current_focus == FOCUS_SEARCH) {
         reset_key_state(state);

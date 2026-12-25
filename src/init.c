@@ -174,6 +174,11 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char *argv[]) {
         return SDL_APP_FAILURE;
     }
 
+    if (!terminal_manager_init(&state->terminal)) {
+        fprintf(stderr, "Failed to initialise terminal.");
+        return SDL_APP_FAILURE;
+    }
+
 #ifdef __EMSCRIPTEN__
     if (state->first_launch) {
         // Persist the seeded state so subsequent loads don't re-trigger this.

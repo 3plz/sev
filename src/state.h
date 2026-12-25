@@ -11,6 +11,7 @@
 #include "file_scanner.h"
 #include "lsp/lsp.h"
 #include "lsp/install/lsp_install.h"
+#include "terminal/terminal.h"
 
 #include "clay/renderer.h"
 #include "command/keyevent.h"
@@ -52,6 +53,7 @@ typedef enum {
     FOCUS_MINIBUFFER,
     FOCUS_SEARCH,
     FOCUS_REPLACE,
+    FOCUS_TERMINAL,
 } FocusTarget;
 
 typedef struct {
@@ -234,6 +236,7 @@ typedef struct AppState {
     FileScanner       scanner;
     LspManager        lsp;
     LspInstallManager lsp_install;
+    TerminalManager   terminal;
 
     char pending_folder_dialog[PATH_MAX];
 

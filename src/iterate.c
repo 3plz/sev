@@ -10,7 +10,9 @@
 #include "display/pane.h"
 #include "display/status.h"
 #include "display/tab.h"
+#include "display/terminal.h"
 #include "display/welcome.h"
+#include "terminal/terminal.h"
 
 /* Track callback rate mode to avoid redundant hint changes */
 static bool callback_rate_animating = false;
@@ -47,6 +49,12 @@ SDL_AppResult SDL_AppIterate(void *appstate) {
         SDL_PushEvent(&ev);
     }
 
+    if (terminal_tick(state)) {
+        SDL_Event ev = {0};
+        ev.type = SDL_EVENT_USER;
+        SDL_PushEvent(&ev);
+    }
+
     Uint64 now = SDL_GetTicksNS();
 
     if (!state->animating) {
@@ -76,11 +84,22 @@ SDL_AppResult SDL_AppIterate(void *appstate) {
     /* Build layout */
     Clay_RenderCommandArray render_commands = create_app_layout(state, delta_time);
     tab_flush_pending_close();
+    terminal_flush_pending_close(state);
     welcome_flush_pending();
 
     /* Extra-frame pass: geometry-dependent elements need a second layout with
      * correct bounding boxes; skip the change check and always render. */
-    bool force_render = state->needs_extra_frame;
+    bool term_dirty = false;
+    if (state->terminal.visible) {
+        bool cur_vis = state->cursor_visible;
+        bool focused = terminal_is_focused(state);
+        if (state->terminal.render_version != state->terminal.last_rendered_version ||
+            cur_vis != state->terminal.last_rendered_cursor_vis ||
+            focused != state->terminal.last_rendered_focused) {
+            term_dirty = true;
+        }
+    }
+    bool force_render = state->needs_extra_frame || term_dirty;
     if (force_render) {
         state->input.desired_cursor = SDL_SYSTEM_CURSOR_DEFAULT;
         tab_free_strings();
@@ -115,7 +134,11 @@ SDL_AppResult SDL_AppIterate(void *appstate) {
         static SDL_Cursor *cursors[SDL_SYSTEM_CURSOR_COUNT] = {0};
         Pane *split_hover = pane_split_at_coords(pane_get_root(),
                                 state->input.mouse_x, state->input.mouse_y);
-        if (split_hover && split_hover->type == PANE_V_SPLIT)
+        if (terminal_point_in_divider(&state->terminal,
+                                      state->input.mouse_x, state->input.mouse_y)) {
+            state->input.desired_cursor = (state->terminal.dock == TERM_DOCK_HORIZONTAL)
+                ? SDL_SYSTEM_CURSOR_NS_RESIZE : SDL_SYSTEM_CURSOR_EW_RESIZE;
+        } else if (split_hover && split_hover->type == PANE_V_SPLIT)
             state->input.desired_cursor = SDL_SYSTEM_CURSOR_EW_RESIZE;
         else if (split_hover && split_hover->type == PANE_H_SPLIT)
             state->input.desired_cursor = SDL_SYSTEM_CURSOR_NS_RESIZE;
@@ -125,6 +148,9 @@ SDL_AppResult SDL_AppIterate(void *appstate) {
     }
 
     SDL_RenderPresent(state->rendererData.renderer);
+    state->terminal.last_rendered_version    = state->terminal.render_version;
+    state->terminal.last_rendered_cursor_vis = state->cursor_visible;
+    state->terminal.last_rendered_focused    = terminal_is_focused(state);
 
     tab_free_strings();
     bar_free_strings();

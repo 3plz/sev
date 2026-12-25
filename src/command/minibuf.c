@@ -568,7 +568,7 @@ sexp scm_minibuffer_submit(sexp ctx, sexp self, sexp n) {
             G->minibuf.active = false;
             G->input.current_focus = G->minibuf.prev_focus;
             buffer_set_current(G->minibuf.prev_buf);
-            if (G->minibuf.prev_buf)
+            if (G->minibuf.prev_buf && G->minibuf.prev_focus != FOCUS_TERMINAL)
                 minibuf_invoke_command(ctx, "vim-normal");
         }
 
@@ -604,7 +604,7 @@ sexp scm_minibuffer_submit(sexp ctx, sexp self, sexp n) {
         G->input.current_focus = G->minibuf.prev_focus;
         buffer_set_current(G->minibuf.prev_buf);
         // Full dismiss: return the calling buffer to normal-mode.
-        if (G->minibuf.prev_buf)
+        if (G->minibuf.prev_buf && G->minibuf.prev_focus != FOCUS_TERMINAL)
             minibuf_invoke_command(ctx, "vim-normal");
     }
 
@@ -660,7 +660,7 @@ sexp scm_minibuffer_cancel(sexp ctx, sexp self, sexp n) {
         G->input.current_focus = G->minibuf.prev_focus;
         buffer_set_current(G->minibuf.prev_buf);
         // Full dismiss: return the calling buffer to normal-mode.
-        if (G->minibuf.prev_buf)
+        if (G->minibuf.prev_buf && G->minibuf.prev_focus != FOCUS_TERMINAL)
             minibuf_invoke_command(ctx, "vim-normal");
     }
 
