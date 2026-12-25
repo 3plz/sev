@@ -24,6 +24,7 @@ void SDL_AppQuit(void *appstate, SDL_AppResult result) {
     if (state) {
         scanner_shutdown(&state->scanner);
         scanner_free(&state->scanner);
+        lsp_install_shutdown(&state->lsp_install);
         lsp_manager_shutdown(&state->lsp);
         if (result == SDL_APP_SUCCESS) {
             state_io_save(state);

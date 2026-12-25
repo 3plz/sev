@@ -10,6 +10,7 @@
 
 #include "file_scanner.h"
 #include "lsp/lsp.h"
+#include "lsp/install/lsp_install.h"
 
 #include "clay/renderer.h"
 #include "command/keyevent.h"
@@ -230,8 +231,9 @@ typedef struct AppState {
 
     WhichKeyState which_key;
     TooltipState  tooltip;
-    FileScanner   scanner;
-    LspManager    lsp;
+    FileScanner       scanner;
+    LspManager        lsp;
+    LspInstallManager lsp_install;
 
     char pending_folder_dialog[PATH_MAX];
 

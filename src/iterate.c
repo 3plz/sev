@@ -41,6 +41,12 @@ SDL_AppResult SDL_AppIterate(void *appstate) {
         SDL_PushEvent(&ev);
     }
 
+    if (lsp_install_tick(state)) {
+        SDL_Event ev = {0};
+        ev.type = SDL_EVENT_USER;
+        SDL_PushEvent(&ev);
+    }
+
     Uint64 now = SDL_GetTicksNS();
 
     if (!state->animating) {

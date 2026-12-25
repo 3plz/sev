@@ -738,18 +738,31 @@ static LspServer *spawn_server(const char *root, const char *cmdline) {
     if (!lsp_split_cmdline(cmdline, &argc, &argv))
         return NULL;
 
+    char *resolved_bin = NULL;
+    if (argc > 0 && argv[0]) {
+        resolved_bin = lsp_install_resolve_bin(argv[0]);
+        if (resolved_bin) {
+            free(argv[0]);
+            argv[0] = resolved_bin;
+        }
+    }
+
     SDL_PropertiesID props = SDL_CreateProperties();
     if (!props) {
         lsp_free_argv(argc, argv);
         return NULL;
     }
+    SDL_Environment *env = lsp_install_build_env();
     SDL_SetPointerProperty(props, SDL_PROP_PROCESS_CREATE_ARGS_POINTER, argv);
+    if (env)
+        SDL_SetPointerProperty(props, SDL_PROP_PROCESS_CREATE_ENVIRONMENT_POINTER, env);
     SDL_SetStringProperty(props, SDL_PROP_PROCESS_CREATE_WORKING_DIRECTORY_STRING, root);
     SDL_SetNumberProperty(props, SDL_PROP_PROCESS_CREATE_STDIN_NUMBER, SDL_PROCESS_STDIO_APP);
     SDL_SetNumberProperty(props, SDL_PROP_PROCESS_CREATE_STDOUT_NUMBER, SDL_PROCESS_STDIO_APP);
     SDL_SetNumberProperty(props, SDL_PROP_PROCESS_CREATE_STDERR_NUMBER, SDL_PROCESS_STDIO_NULL);
 
     SDL_Process *proc = SDL_CreateProcessWithProperties(props);
+    if (env) SDL_DestroyEnvironment(env);
     SDL_DestroyProperties(props);
     lsp_free_argv(argc, argv);
     if (!proc) return NULL;
