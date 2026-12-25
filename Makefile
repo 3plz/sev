@@ -2,7 +2,7 @@ CC ?= gcc
 CFLAGS ?= -Wall -Wextra
 UNAME_S := $(shell uname -s)
 
-APP_SRCS := ./src/*.c ./src/clay/*.c ./src/command/*.c ./src/display/*.c ./src/lsp/*.c ./src/lsp/install/*.c ./src/platform/*.c ./src/text/*.c
+APP_SRCS := ./src/*.c ./src/clay/*.c ./src/command/*.c ./src/display/*.c ./src/lsp/*.c ./src/lsp/install/*.c ./src/platform/*.c ./src/terminal/*.c ./src/text/*.c
 TS_JSON_INC := -I./vendored/tree-sitter-json/bindings/c
 TS_JSON_SRC := ./vendored/tree-sitter-json/src/parser.c
 APP_LIBS := -lSDL3 -lSDL3_image -lSDL3_ttf -lchibi-scheme -ltree-sitter -ltree-sitter-scheme -lpcre2-8 -lm
@@ -16,7 +16,7 @@ PLATFORM_CFLAGS := -DHAVE_X11=1
 PLATFORM_LIBS := -lX11
 endif
 
-.PHONY: compile build debug build-debug vg run clean test test-text test-scheme test-lsp stage-scheme website-sync-wasm website-dev website-build
+.PHONY: compile build debug build-debug vg run clean test test-text test-scheme test-lsp test-terminal stage-scheme website-sync-wasm website-dev website-build
 
 # Normal build
 compile: build run
@@ -39,10 +39,10 @@ run:
 	./out/sev
 
 clean:
-	rm -rf ./out/sev ./out/sev_test ./out/sev_scheme_test ./out/sev_lsp_test ./out/scheme
+	rm -rf ./out/sev ./out/sev_test ./out/sev_scheme_test ./out/sev_lsp_test ./out/sev_terminal_test ./out/scheme
 
 # Unit tests
-test: test-text test-scheme test-lsp
+test: test-text test-scheme test-lsp test-terminal
 
 test-text:
 	mkdir -p ./out
@@ -85,6 +85,16 @@ test-lsp:
 	    -o ./out/sev_lsp_test \
 	    $(LDFLAGS) \
 	    && ./out/sev_lsp_test
+
+test-terminal:
+	mkdir -p ./out
+	$(CC) $(CFLAGS) -I./test/unity -I./src \
+	    ./test/unity/unity.c \
+	    ./test/test_terminal.c \
+	    ./src/terminal/terminal_keys.c \
+	    -o ./out/sev_terminal_test \
+	    $(LDFLAGS) \
+	    && ./out/sev_terminal_test
 
 # Website
 website-sync-wasm:

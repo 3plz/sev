@@ -20,6 +20,9 @@ set(SRC_FILES
     src/lsp/install/install_runtime.c
     src/lsp/install/install_manifest.c
     src/lsp/install/lsp_install.c
+    src/terminal/terminal.c
+    src/terminal/terminal_keys.c
+    src/terminal/terminal_pty.c
     src/clay/renderer.c
     src/clay/init.c
     src/command/keyboard.c
@@ -45,6 +48,7 @@ set(SRC_FILES
     src/display/status.c
     src/display/keybinding.c
     src/display/tab.c
+    src/display/terminal.c
     src/display/text_surface.c
     src/display/theme.c
     src/display/tooltip.c
