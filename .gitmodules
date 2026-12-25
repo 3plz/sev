@@ -22,3 +22,6 @@
 [submodule "vendored/pcre2"]
 	path = vendored/pcre2
 	url = https://github.com/PCRE2Project/pcre2
+[submodule "vendored/eazyterm"]
+	path = vendored/eazyterm
+	url = https://github.com/3plz/eazyterm.h
