@@ -1,8 +1,12 @@
 .DS_Store
 build-desktop/
 build-wasm/
+build/
 out/
 sev-scheme.log
 website/dist/
 website/node_modules/
 website/.astro/
+.clang-format
+build.c
+.eazybuild/
