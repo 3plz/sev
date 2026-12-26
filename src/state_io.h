@@ -3,11 +3,11 @@
 
 // Load ~/.local/state/sev/state.json into AppState.
 // Sets state->first_launch = true if the file doesn't exist.
-// Returns false only on a hard I/O error (missing file is not an error).
+// Returns false if an existing file cannot be read or parsed.
 bool state_io_load(AppState *state);
 
 // Atomically write AppState to ~/.local/state/sev/state.json.
-// Writes to a .tmp file then renames it.
+// Writes to a temporary file in the same directory before replacing state.json.
 // Returns false on failure.
 bool state_io_save(const AppState *state);
 

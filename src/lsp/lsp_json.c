@@ -293,6 +293,7 @@ char *lsp_json_tok_strdup(const LspJsonDoc *doc, int tok_idx) {
     lsp_sb_init(&sb);
     if (!lsp_sb_reserve(&sb, (size_t)(end - p)))
         return NULL;
+    sb.data[0] = '\0';
 
     while (p < end) {
         if (*p == '\\' && p + 1 < end) {

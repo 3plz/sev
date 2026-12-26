@@ -11,21 +11,18 @@
 #endif
 
 #include <chibi/eval.h>
-#include "../vendored/jsmn.h"
-
 #include "state_io.h"
 #include "command/message.h"
 #include "command/scheme_internal.h"
 #include "file_scanner.h"
-
-#define STATE_IO_MAX_TOKENS 2048
+#include "lsp/lsp_json.h"
 
 // ---------------------------------------------------------------------------
 // Internal helpers
 // ---------------------------------------------------------------------------
 
 // Build the state.json path, creating the directory tree if needed.
-// Returns true on success, false on mkdir failure.
+// Returns false if the path or its parent directories are unavailable.
 static bool state_io_path(char *buf, size_t len) {
 #ifdef __EMSCRIPTEN__
     // In WASM, use /tmp/ (always-present MEMFS); pre.js populates this from
@@ -36,73 +33,66 @@ static bool state_io_path(char *buf, size_t len) {
     const char *home = getenv("HOME");
     if (!home || !home[0]) return false;
 
+    int n = snprintf(buf, len, "%s/.local/state/sev/state.json", home);
+    if (n < 0 || (size_t)n >= len) return false;
+
     char dir[PATH_MAX];
     snprintf(dir, sizeof(dir), "%s/.local", home);
     if (mkdir(dir, 0700) < 0 && errno != EEXIST) return false;
     snprintf(dir, sizeof(dir), "%s/.local/state", home);
     if (mkdir(dir, 0700) < 0 && errno != EEXIST) return false;
     snprintf(dir, sizeof(dir), "%s/.local/state/sev", home);
-    if (mkdir(dir, 0700) < 0 && errno != EEXIST) return false;
-
-    snprintf(buf, len, "%s/.local/state/sev/state.json", home);
-    return true;
+    return mkdir(dir, 0700) == 0 || errno == EEXIST;
 #endif
 }
 
-static int tok_len(const jsmntok_t *tok) {
-    return tok->end - tok->start;
+static bool load_string(const LspJsonDoc *doc, int token, char *out, size_t capacity) {
+    char *value = lsp_json_tok_strdup(doc, token);
+    if (!value) return false;
+    size_t len = strlen(value);
+    bool valid = len > 0 && len < capacity;
+    if (valid) memcpy(out, value, len + 1);
+    free(value);
+    return valid;
 }
 
-static bool tok_eq(const char *js, const jsmntok_t *tok, const char *s) {
-    return (int)strlen(s) == tok_len(tok) &&
-           strncmp(js + tok->start, s, tok_len(tok)) == 0;
+static void load_recent_projects(AppState *state, const LspJsonDoc *doc) {
+    int projects = lsp_json_obj_get(doc, 0, "recent_projects");
+    if (!lsp_json_tok_is_arr(doc, projects)) return;
+    int end = projects + lsp_json_subtree_size(doc, projects);
+
+    for (int entry = projects + 1; entry < end && state->recent_projects_count < RECENT_PROJECTS_MAX;
+         entry += lsp_json_subtree_size(doc, entry)) {
+        int path = lsp_json_obj_get(doc, entry, "path");
+        RecentProject *rp = &state->recent_projects[state->recent_projects_count];
+        if (!load_string(doc, path, rp->path, sizeof(rp->path))) continue;
+
+        rp->last_opened = 0;
+        lsp_json_tok_int(doc, lsp_json_obj_get(doc, entry, "last_opened"), &rp->last_opened);
+        state->recent_projects_count++;
+    }
 }
 
-// Returns the number of tokens in the subtree rooted at tokens[i].
-static int subtree_size(const jsmntok_t *tokens, int i, int total) {
-    if (i >= total) return 0;
-    const jsmntok_t *t = &tokens[i];
-    int count = 1;
-    if (t->type == JSMN_OBJECT) {
-        int pairs = t->size;
-        int j = i + 1;
-        for (int p = 0; p < pairs; p++) {
-            j += subtree_size(tokens, j, total);   // key
-            j += subtree_size(tokens, j, total);   // value
+static void load_command_stats(AppState *state, const LspJsonDoc *doc) {
+    int commands = lsp_json_obj_get(doc, 0, "commands");
+    if (!lsp_json_tok_is_obj(doc, commands)) return;
+    int end = commands + lsp_json_subtree_size(doc, commands);
+
+    for (int key = commands + 1; key + 1 < end && state->command_stats_count < COMMAND_STATS_MAX;) {
+        int entry = key + lsp_json_subtree_size(doc, key);
+        if (entry >= end) break;
+        CommandStat *stat = &state->command_stats[state->command_stats_count];
+
+        if (lsp_json_tok_is_obj(doc, entry) && load_string(doc, key, stat->name, sizeof(stat->name))) {
+            int64_t freq = 0;
+            lsp_json_tok_int(doc, lsp_json_obj_get(doc, entry, "freq"), &freq);
+            stat->freq = freq < 0 ? 0 : (freq > INT_MAX ? INT_MAX : (int)freq);
+            stat->last_used = 0;
+            lsp_json_tok_int(doc, lsp_json_obj_get(doc, entry, "last_used"), &stat->last_used);
+            state->command_stats_count++;
         }
-        return j - i;
-    } else if (t->type == JSMN_ARRAY) {
-        int elems = t->size;
-        int j = i + 1;
-        for (int e = 0; e < elems; e++)
-            j += subtree_size(tokens, j, total);
-        return j - i;
+        key = entry + lsp_json_subtree_size(doc, entry);
     }
-    return count;
-}
-
-// Parse a decimal integer from js[tok->start..tok->end].
-static int64_t tok_int(const char *js, const jsmntok_t *tok) {
-    char tmp[32];
-    int n = tok_len(tok);
-    if (n <= 0 || n >= (int)sizeof(tmp)) return 0;
-    memcpy(tmp, js + tok->start, n);
-    tmp[n] = '\0';
-    return (int64_t)atoll(tmp);
-}
-
-// Write a JSON-escaped string to f.
-static void write_json_string(FILE *f, const char *s) {
-    fputc('"', f);
-    for (const char *p = s; *p; p++) {
-        if (*p == '"')       fputs("\\\"", f);
-        else if (*p == '\\') fputs("\\\\", f);
-        else if (*p == '\n') fputs("\\n",  f);
-        else if (*p == '\r') fputs("\\r",  f);
-        else if (*p == '\t') fputs("\\t",  f);
-        else                 fputc(*p, f);
-    }
-    fputc('"', f);
 }
 
 // ---------------------------------------------------------------------------
@@ -112,7 +102,8 @@ static void write_json_string(FILE *f, const char *s) {
 void state_io_record_command(AppState *state, const char *name) {
     for (int i = 0; i < state->command_stats_count; i++) {
         if (strcmp(state->command_stats[i].name, name) == 0) {
-            state->command_stats[i].freq++;
+            if (state->command_stats[i].freq < INT_MAX)
+                state->command_stats[i].freq++;
             state->command_stats[i].last_used = (int64_t)time(NULL);
             return;
         }
@@ -129,43 +120,42 @@ bool state_io_save(const AppState *state) {
     char path[PATH_MAX];
     if (!state_io_path(path, sizeof(path))) return false;
 
-    char tmp[PATH_MAX];
-    snprintf(tmp, sizeof(tmp), "%s.tmp", path);
+    LspStrBuf json;
+    lsp_sb_init(&json);
+    lsp_sb_append_fmt(&json, "{\n  \"version\": 1,\n  \"first_launch\": %s,\n",
+                      state->first_launch ? "true" : "false");
 
-    FILE *f = fopen(tmp, "w");
-    if (!f) return false;
-
-    fprintf(f, "{\n");
-    fprintf(f, "  \"version\": 1,\n");
-    fprintf(f, "  \"first_launch\": %s,\n", state->first_launch ? "true" : "false");
-
-    fprintf(f, "  \"recent_projects\": [");
+    lsp_sb_append_str(&json, "  \"recent_projects\": [");
     for (int i = 0; i < state->recent_projects_count; i++) {
-        if (i > 0) fprintf(f, ",");
-        fprintf(f, "\n    {\"path\": ");
-        write_json_string(f, state->recent_projects[i].path);
-        fprintf(f, ", \"last_opened\": %lld}",
-                (long long)state->recent_projects[i].last_opened);
+        const RecentProject *rp = &state->recent_projects[i];
+        lsp_sb_append_str(&json, i == 0 ? "\n    {\"path\": " : ",\n    {\"path\": ");
+        lsp_sb_append_json_str(&json, rp->path);
+        lsp_sb_append_fmt(&json, ", \"last_opened\": %lld}", (long long)rp->last_opened);
     }
-    if (state->recent_projects_count > 0) fprintf(f, "\n  ");
-    fprintf(f, "],\n");
+    if (state->recent_projects_count > 0) lsp_sb_append_str(&json, "\n  ");
+    lsp_sb_append_str(&json, "],\n  \"commands\": {");
 
-    fprintf(f, "  \"commands\": {");
     for (int i = 0; i < state->command_stats_count; i++) {
-        if (i > 0) fprintf(f, ",");
-        fprintf(f, "\n    ");
-        write_json_string(f, state->command_stats[i].name);
-        fprintf(f, ": {\"freq\": %d, \"last_used\": %lld}",
-                state->command_stats[i].freq,
-                (long long)state->command_stats[i].last_used);
+        const CommandStat *stat = &state->command_stats[i];
+        lsp_sb_append_str(&json, i == 0 ? "\n    " : ",\n    ");
+        lsp_sb_append_json_str(&json, stat->name);
+        lsp_sb_append_fmt(&json, ": {\"freq\": %d, \"last_used\": %lld}",
+                          stat->freq, (long long)stat->last_used);
     }
-    if (state->command_stats_count > 0) fprintf(f, "\n  ");
-    fprintf(f, "}\n");
+    if (state->command_stats_count > 0) lsp_sb_append_str(&json, "\n  ");
+    lsp_sb_append_str(&json, "}\n}\n");
 
-    fprintf(f, "}\n");
-    fclose(f);
-
-    if (rename(tmp, path) != 0) {
+    char tmp[PATH_MAX + sizeof(".00000000.tmp")];
+    snprintf(tmp, sizeof(tmp), "%s.%08x.tmp", path, (unsigned)SDL_rand_bits());
+    FILE *f = json.oom ? NULL : fopen(tmp, "wbx");
+    if (!f) {
+        lsp_sb_free(&json);
+        return false;
+    }
+    bool written = fwrite(json.data, 1, json.len, f) == json.len;
+    if (fclose(f) != 0) written = false;
+    lsp_sb_free(&json);
+    if (!written || !SDL_RenamePath(tmp, path)) {
         remove(tmp);
         return false;
     }
@@ -182,7 +172,7 @@ bool state_io_load(AppState *state) {
     char path[PATH_MAX];
     if (!state_io_path(path, sizeof(path))) return false;
 
-    FILE *f = fopen(path, "r");
+    FILE *f = fopen(path, "rb");
     if (!f) {
         if (errno == ENOENT) {
             state->first_launch = true;
@@ -199,108 +189,36 @@ bool state_io_load(AppState *state) {
         return false;
     }
 
-    // Read entire file
-    fseek(f, 0, SEEK_END);
-    long fsize = ftell(f);
-    rewind(f);
-    if (fsize <= 0) { fclose(f); return true; }
-
-    char *js = malloc((size_t)fsize + 1);
-    if (!js) { fclose(f); return false; }
-    size_t nread = fread(js, 1, (size_t)fsize, f);
-    fclose(f);
-    js[nread] = '\0';
-
-    jsmn_parser parser;
-    jsmntok_t tokens[STATE_IO_MAX_TOKENS];
-    jsmn_init(&parser);
-    int r = jsmn_parse(&parser, js, nread, tokens, STATE_IO_MAX_TOKENS);
-    if (r < 1 || tokens[0].type != JSMN_OBJECT) {
-        fprintf(stderr, "state_io_load: failed to parse %s (r=%d)\n", path, r);
-        free(js);
+    long size = fseek(f, 0, SEEK_END) == 0 ? ftell(f) : -1;
+    if (size <= 0 || size > INT_MAX || fseek(f, 0, SEEK_SET) != 0) {
+        fclose(f);
         return false;
     }
 
-    // Walk top-level object key/value pairs
-    int i = 1;
-    while (i + 1 < r) {
-        const jsmntok_t *key = &tokens[i];
-        const jsmntok_t *val = &tokens[i + 1];
-
-        if (tok_eq(js, key, "recent_projects") && val->type == JSMN_ARRAY) {
-            int count = val->size;
-            if (count > RECENT_PROJECTS_MAX) count = RECENT_PROJECTS_MAX;
-            int j = i + 2;  // first element
-            for (int p = 0; p < val->size && j + 1 < r; p++) {
-                if (tokens[j].type != JSMN_OBJECT) {
-                    j += subtree_size(tokens, j, r);
-                    continue;
-                }
-                RecentProject *rp = (p < RECENT_PROJECTS_MAX)
-                    ? &state->recent_projects[state->recent_projects_count]
-                    : NULL;
-                int obj_pairs = tokens[j].size;
-                int k = j + 1;
-                for (int q = 0; q < obj_pairs && k + 1 < r; q++) {
-                    if (rp && tok_eq(js, &tokens[k], "path") &&
-                            tokens[k+1].type == JSMN_STRING) {
-                        int n = tok_len(&tokens[k+1]);
-                        if (n >= PATH_MAX) n = PATH_MAX - 1;
-                        memcpy(rp->path, js + tokens[k+1].start, n);
-                        rp->path[n] = '\0';
-                    } else if (rp && tok_eq(js, &tokens[k], "last_opened")) {
-                        rp->last_opened = tok_int(js, &tokens[k+1]);
-                    }
-                    k += subtree_size(tokens, k, r);   // key
-                    k += subtree_size(tokens, k, r);   // value
-                }
-                if (rp) state->recent_projects_count++;
-                j += subtree_size(tokens, j, r);
-            }
-            i += 1 + subtree_size(tokens, i + 1, r);
-
-        } else if (tok_eq(js, key, "commands") && val->type == JSMN_OBJECT) {
-            int cmd_pairs = val->size;
-            int j = i + 2;  // first key in commands object
-            for (int p = 0; p < cmd_pairs && j + 1 < r; p++) {
-                const jsmntok_t *cmd_key = &tokens[j];
-                const jsmntok_t *cmd_val = &tokens[j + 1];
-
-                if (cmd_val->type == JSMN_OBJECT &&
-                        state->command_stats_count < COMMAND_STATS_MAX) {
-                    CommandStat *cs =
-                        &state->command_stats[state->command_stats_count];
-                    int n = tok_len(cmd_key);
-                    if (n >= (int)sizeof(cs->name)) n = (int)sizeof(cs->name) - 1;
-                    memcpy(cs->name, js + cmd_key->start, n);
-                    cs->name[n] = '\0';
-
-                    int obj_pairs = cmd_val->size;
-                    int k = j + 2;
-                    for (int q = 0; q < obj_pairs && k + 1 < r; q++) {
-                        if (tok_eq(js, &tokens[k], "freq"))
-                            cs->freq = (int)tok_int(js, &tokens[k+1]);
-                        else if (tok_eq(js, &tokens[k], "last_used"))
-                            cs->last_used = tok_int(js, &tokens[k+1]);
-                        k += subtree_size(tokens, k, r);
-                        k += subtree_size(tokens, k, r);
-                    }
-                    state->command_stats_count++;
-                }
-
-                j += subtree_size(tokens, j, r);   // cmd_key
-                j += subtree_size(tokens, j, r);   // cmd_val
-            }
-            i += 1 + subtree_size(tokens, i + 1, r);
-
-        } else {
-            // Unknown key: skip key + value
-            i += 1 + subtree_size(tokens, i + 1, r);
-        }
+    char *json = malloc((size_t)size);
+    if (!json) {
+        fclose(f);
+        return false;
     }
+    bool complete = fread(json, 1, (size_t)size, f) == (size_t)size;
+    fclose(f);
 
-    free(js);
-    return true;
+    LspJsonDoc doc;
+    if (!complete || !lsp_json_parse(&doc, json, (size_t)size)) {
+        free(json);
+        return false;
+    }
+    bool valid = lsp_json_tok_is_obj(&doc, 0) && lsp_json_subtree_size(&doc, 0) == doc.count;
+    if (valid) {
+        state->first_launch = false;
+        state->recent_projects_count = 0;
+        state->command_stats_count = 0;
+        load_recent_projects(state, &doc);
+        load_command_stats(state, &doc);
+    }
+    lsp_json_free(&doc);
+    free(json);
+    return valid;
 }
 
 // ---------------------------------------------------------------------------

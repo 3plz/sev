@@ -68,6 +68,16 @@ void test_json_dynamic_token_growth(void) {
     free(arr);
 }
 
+void test_json_decode_empty_string(void) {
+    LspJsonDoc doc;
+    TEST_ASSERT_TRUE(lsp_json_parse(&doc, "\"\"", 2));
+    char *value = lsp_json_tok_strdup(&doc, 0);
+    TEST_ASSERT_NOT_NULL(value);
+    TEST_ASSERT_EQUAL_STRING("", value);
+    free(value);
+    lsp_json_free(&doc);
+}
+
 void test_json_value_types_and_nested_lookup(void) {
     const char *json = "{\"nested\":[{\"key\":[]},[1]],\"flag\":\"true\",\"value\":true}";
     LspJsonDoc doc;
@@ -331,6 +341,7 @@ int main(void) {
     RUN_TEST(test_json_string_escaping);
     RUN_TEST(test_json_parse_unescape_and_surrogate_pair);
     RUN_TEST(test_json_dynamic_token_growth);
+    RUN_TEST(test_json_decode_empty_string);
     RUN_TEST(test_json_value_types_and_nested_lookup);
     RUN_TEST(test_frame_encode_and_partial_decode);
     RUN_TEST(test_frame_extra_headers_and_malformed_recovery);
