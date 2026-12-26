@@ -168,6 +168,7 @@ STUB0(stub_mb_act_major_modes)
 STUB0(stub_mb_select_next)
 STUB0(stub_mb_select_prev)
 STUB0(stub_which_key_toggle)
+STUB0(stub_explorer_toggle)
 STUB1(stub_record_command_usage)
 STUB1(stub_update_recent_project)
 STUB1(stub_chdir)
@@ -383,6 +384,7 @@ void scheme_test_init(void) {
     SDEF("%minibuffer-activate-describe-variable",0, stub_mb_act_desc_var);
     SDEF("%minibuffer-activate-themes",           0, stub_mb_act_themes);
     SDEF("%minibuffer-activate-major-modes!",     0, stub_mb_act_major_modes);
+    SDEF("%explorer-toggle!", 0, stub_explorer_toggle);
     SDEF("%minibuffer-select-next", 0, stub_mb_select_next);
     SDEF("%minibuffer-select-prev", 0, stub_mb_select_prev);
     SDEF("%which-key-toggle",   0, stub_which_key_toggle);
@@ -471,7 +473,7 @@ void scheme_test_init(void) {
         "    %minibuffer-activate-describe-variable %minibuffer-activate-themes "
         "    %minibuffer-activate-major-modes! "
         "    %minibuffer-select-next %minibuffer-select-prev "
-        "    %which-key-toggle "
+        "    %which-key-toggle %explorer-toggle! "
         "    %record-command-usage %update-recent-project! %chdir %open-recent-project! "
         "    %jump-push! %jump-backward! %jump-forward! "
         "    jump-to-matching-bracket "

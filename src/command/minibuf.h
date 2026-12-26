@@ -10,6 +10,7 @@ void minibuf_refresh_after_edit(AppState *state);
 
 // Re-filter the active file picker list if it is currently open.
 void minibuf_refresh_file_picker(AppState *state);
+void file_picker_open_path(AppState *state, const char *path);
 
 // Palette hit-testing. minibuf_item_at returns an absolute index into items[],
 // or -1 when the point isn't over an item row.

@@ -168,22 +168,34 @@
                       (message (string-append "Switched to buffer " filename))))))))))
 
 (define (file-picker-open! path)
-  (if (file-exists? path)
-      (begin
-        (%jump-push!)
-        (when (no-panes?) (%tab-new! path) (%tab-set-preview! #t))
-        (if (%buffer-create path)
-            (begin
-              (%tab-set-buffer! path)
-              (%set-buffer-file-name! path)
-              (if (%buffer-read)
-                  (message (string-append "Opened " path))
-                  (message (string-append "Failed to read " path)))
-              (set-auto-mode!))
-            (begin
-              (%tab-set-buffer! path)
-              (message (string-append "Switched to " path)))))
-      (message (string-append "File not found: " path))))
+  (cond
+    ((not (file-exists? path))
+     (message (string-append "File not found: " path)))
+    (else
+     (%jump-push!)
+     (let ((selected? (if (no-panes?)
+                          (and (%tab-new! path) (%tab-set-preview! #t))
+                          (or (%tab-set-buffer! path)
+                              (and (%buffer-create path) (%tab-set-buffer! path))))))
+       (cond
+         ((not selected?)
+          (message (string-append "Cannot open " path)))
+         ((equal? (%buffer-file-name) path)
+          (message (string-append "Switched to " path)))
+         (else
+          (%set-buffer-file-name! path)
+          (if (%buffer-read)
+              (begin
+                (message (string-append "Opened " path))
+                (set-auto-mode!))
+              (begin
+                (%set-buffer-file-name! "")
+                (message (string-append "Failed to read " path))))))))))
+
+(defcommand (explorer-toggle)
+  "editor: toggle file tree\nShow or hide the project file tree."
+  (interactive)
+  (%explorer-toggle!))
 
 (defcommand (file-picker)
   "editor: find file\nOpen the async file picker (Ctrl-P)."

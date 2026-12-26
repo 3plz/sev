@@ -30,6 +30,12 @@ static sexp scm_scanner_start(sexp ctx, sexp self, sexp n) {
     return SEXP_VOID;
 }
 
+static sexp scm_explorer_toggle(sexp ctx, sexp self, sexp n) {
+    (void)ctx; (void)self; (void)n;
+    explorer_toggle(G);
+    return SEXP_VOID;
+}
+
 static sexp scm_quit(sexp ctx, sexp self, sexp n) {
     SDL_Event quit_event;
     quit_event.type = SDL_EVENT_QUIT;
@@ -562,6 +568,7 @@ void scheme_init(AppState *state) {
 
     // File scanner primitives
     SDEF("%scanner-start!", 0, scm_scanner_start);
+    SDEF("%explorer-toggle!", 0, scm_explorer_toggle);
 
     // LSP primitives
     SDEF("%lsp-start!",     1, scm_lsp_start);
@@ -724,7 +731,7 @@ void scheme_init(AppState *state) {
         "%minibuffer-activate-major-modes! %minibuffer-activate-lsp-install "
         "%minibuffer-select-next %minibuffer-select-prev "
         "%minibuffer-activate-file-picker "
-        "%scanner-start! "
+        "%scanner-start! %explorer-toggle! "
         "%lsp-start! %lsp-stop! %lsp-stop-all! %lsp-hover %lsp-definition "
         "%terminal-toggle-horizontal! %terminal-toggle-vertical! "
         "%terminal-open-horizontal! %terminal-open-vertical! "

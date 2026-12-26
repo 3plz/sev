@@ -11,6 +11,7 @@ set(SRC_FILES
     src/quit.c
     src/state_io.c
     src/file_scanner.c
+    src/explorer/explorer.c
     src/lsp/lsp_json.c
     src/lsp/lsp_protocol.c
     src/lsp/lsp_client.c

@@ -186,14 +186,9 @@ SDL_AppResult SDL_AppEvent(void *appstate, SDL_Event *event) {
 
         // Terminal dock divider drag.
         if (state->terminal.dragging_divider && state->input.mouse_button_down) {
-            int win_w = 0, win_h = 0;
-            SDL_GetWindowSizeInPixels(state->window, &win_w, &win_h);
-            float hscale = state->ui.dpi_scale * UI_PRESCALE;
-            float header_h = 28.0f * hscale;
-            float status_h = 18.0f * state->ui.scale_factor;
-            terminal_divider_drag_update(&state->terminal, x, y,
-                                         (float)win_w, (float)win_h,
-                                         header_h, status_h);
+            Clay_BoundingBox bounds = Clay_GetElementData(CLAY_ID("Main Split Container")).boundingBox;
+            terminal_divider_drag_update(&state->terminal, x - bounds.x, y - bounds.y,
+                                         bounds.width, bounds.height);
             break;
         }
 
@@ -276,6 +271,9 @@ SDL_AppResult SDL_AppEvent(void *appstate, SDL_Event *event) {
             }
             break; // consume the click regardless
         }
+
+        if (explorer_click(state, x, y, event->button.button == SDL_BUTTON_LEFT))
+            break;
 
         Clay_SetPointerState((Clay_Vector2){x, y}, true);
 
@@ -407,16 +405,16 @@ SDL_AppResult SDL_AppEvent(void *appstate, SDL_Event *event) {
         state->terminal.dragging_divider  = false;
         break;
 
-    case SDL_EVENT_MOUSE_WHEEL:
+    case SDL_EVENT_MOUSE_WHEEL: {
         cursor_flash_reset(state);
-        float deltaTime = ((float) SDL_GetTicksNS() - state->last_frame_ns) / 1e9;
-        Clay_UpdateScrollContainers(true, (Clay_Vector2) { event->wheel.x, event->wheel.y }, deltaTime);
+        float mx = event->wheel.mouse_x, my = event->wheel.mouse_y;
+        float wheel_y = event->wheel.direction == SDL_MOUSEWHEEL_FLIPPED
+            ? -event->wheel.y : event->wheel.y;
 
         // Scroll the minibuffer completion list when wheel is over the palette.
         if (state->minibuf.active && state->minibuf.item_count > MINIBUF_VISIBLE_ITEMS) {
-            float mx = event->wheel.mouse_x, my = event->wheel.mouse_y;
             if (minibuf_point_in_palette(state, mx, my)) {
-                int delta = -(int)event->wheel.y;
+                int delta = -(int)wheel_y;
                 int max_scroll = state->minibuf.item_count - MINIBUF_VISIBLE_ITEMS;
                 state->minibuf.item_scroll += delta;
                 if (state->minibuf.item_scroll < 0) state->minibuf.item_scroll = 0;
@@ -426,6 +424,12 @@ SDL_AppResult SDL_AppEvent(void *appstate, SDL_Event *event) {
                 break;
             }
         }
+
+        if (explorer_scroll(state, mx, my, wheel_y))
+            break;
+
+        float deltaTime = ((float) SDL_GetTicksNS() - state->last_frame_ns) / 1e9;
+        Clay_UpdateScrollContainers(true, (Clay_Vector2) { event->wheel.x, event->wheel.y }, deltaTime);
 
         // Scroll the terminal scrollback when wheel is over the terminal panel.
         if (terminal_point_in_panel(&state->terminal, event->wheel.mouse_x, event->wheel.mouse_y)) {
@@ -465,6 +469,7 @@ SDL_AppResult SDL_AppEvent(void *appstate, SDL_Event *event) {
             }
         }
         break;
+    }
 
 #ifdef __APPLE__
     case SDL_EVENT_WINDOW_LEAVE_FULLSCREEN:

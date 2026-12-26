@@ -22,6 +22,7 @@ void SDL_AppQuit(void *appstate, SDL_AppResult result) {
     AppState *state = appstate;
 
     if (state) {
+        explorer_destroy(state->explorer);
         scanner_shutdown(&state->scanner);
         scanner_free(&state->scanner);
         lsp_install_shutdown(&state->lsp_install);

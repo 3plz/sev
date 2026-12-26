@@ -2,7 +2,7 @@ CC ?= gcc
 CFLAGS ?= -Wall -Wextra
 UNAME_S := $(shell uname -s)
 
-APP_SRCS := ./src/*.c ./src/clay/*.c ./src/command/*.c ./src/display/*.c ./src/lsp/*.c ./src/lsp/install/*.c ./src/platform/*.c ./src/terminal/*.c ./src/text/*.c
+APP_SRCS := ./src/*.c ./src/clay/*.c ./src/command/*.c ./src/display/*.c ./src/explorer/*.c ./src/lsp/*.c ./src/lsp/install/*.c ./src/platform/*.c ./src/terminal/*.c ./src/text/*.c
 TS_JSON_INC := -I./vendored/tree-sitter-json/bindings/c
 TS_JSON_SRC := ./vendored/tree-sitter-json/src/parser.c
 APP_LIBS := -lSDL3 -lSDL3_image -lSDL3_ttf -lchibi-scheme -ltree-sitter -ltree-sitter-scheme -lpcre2-8 -lm

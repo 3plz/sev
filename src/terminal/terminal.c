@@ -550,27 +550,15 @@ bool terminal_point_in_divider(const TerminalManager *mgr, float x, float y) {
 }
 
 void terminal_divider_drag_update(TerminalManager *mgr, float x, float y,
-                                  float win_w, float win_h,
-                                  float header_h, float status_h) {
+                                  float content_w, float content_h) {
     if (!mgr || !mgr->visible) return;
-    if (mgr->dock == TERM_DOCK_HORIZONTAL) {
-        float avail_h = win_h - header_h - status_h;
-        if (avail_h > 1.0f) {
-            float r = ((header_h + avail_h) - y) / avail_h;
-            if (r < 0.15f) r = 0.15f;
-            if (r > 0.80f) r = 0.80f;
-            mgr->h_ratio = r;
-            mgr->render_version++;
-        }
-    } else if (mgr->dock == TERM_DOCK_VERTICAL) {
-        if (win_w > 1.0f) {
-            float r = (win_w - x) / win_w;
-            if (r < 0.15f) r = 0.15f;
-            if (r > 0.80f) r = 0.80f;
-            mgr->v_ratio = r;
-            mgr->render_version++;
-        }
-    }
+    if (mgr->dock == TERM_DOCK_HORIZONTAL && content_h > 1.0f)
+        mgr->h_ratio = SDL_clamp((content_h - y) / content_h, 0.15f, 0.80f);
+    else if (mgr->dock == TERM_DOCK_VERTICAL && content_w > 1.0f)
+        mgr->v_ratio = SDL_clamp((content_w - x) / content_w, 0.15f, 0.80f);
+    else
+        return;
+    mgr->render_version++;
 }
 
 const struct eazyterm *terminal_get_emu(const TerminalManager *mgr) {

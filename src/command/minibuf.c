@@ -759,14 +759,31 @@ static void file_picker_provider(AppState *state, const char *input) {
     clamp_selected(state);
 }
 
+static void file_picker_open_string(AppState *state, sexp str) {
+    sexp ctx = state->chibi.ctx;
+    if (sexp_exceptionp(str)) {
+        sexp_print_exception(ctx, str, sexp_current_error_port(ctx));
+        return;
+    }
+    sexp_gc_var4(path, fn, args, result);
+    sexp_gc_preserve4(ctx, path, fn, args, result);
+    path = str;
+    fn = sexp_env_ref(ctx, state->chibi.env, sexp_intern(ctx, "file-picker-open!", -1), SEXP_FALSE);
+    if (sexp_procedurep(fn)) {
+        args = sexp_list1(ctx, path);
+        result = sexp_exceptionp(args) ? args : sexp_apply(ctx, fn, args);
+        if (sexp_exceptionp(result))
+            sexp_print_exception(ctx, result, sexp_current_error_port(ctx));
+    }
+    sexp_gc_release4(ctx);
+}
+
+void file_picker_open_path(AppState *state, const char *path) {
+    file_picker_open_string(state, sexp_c_string(state->chibi.ctx, path, -1));
+}
+
 static void file_picker_submit_action(sexp ctx, sexp sym) {
-    sexp str = sexp_symbol_to_string(ctx, sym);
-    sexp fn = sexp_env_ref(ctx, G->chibi.env,
-                           sexp_intern(ctx, "file-picker-open!", -1), SEXP_FALSE);
-    if (fn == SEXP_FALSE) return;
-    sexp result = sexp_apply(ctx, fn, sexp_list1(ctx, str));
-    if (sexp_exceptionp(result))
-        sexp_print_exception(ctx, result, sexp_current_error_port(ctx));
+    file_picker_open_string(G, sexp_symbol_to_string(ctx, sym));
 }
 
 sexp scm_minibuffer_activate_file_picker(sexp ctx, sexp self, sexp n) {

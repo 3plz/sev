@@ -64,6 +64,31 @@ static void GlobalHeader(AppState *state) {
     }
 }
 
+static void MainContent(AppState *state, Clay_Sizing expand) {
+    Pane *root = pane_get_root();
+    bool term_vis = state->terminal.visible;
+    bool term_horiz = (state->terminal.dock == TERM_DOCK_HORIZONTAL);
+    CLAY(CLAY_ID("Main Split Container"), {
+        .layout = {
+            .sizing = expand,
+            .layoutDirection = (term_vis && !term_horiz) ? CLAY_LEFT_TO_RIGHT : CLAY_TOP_TO_BOTTOM,
+        }
+    }) {
+        if (!root) {
+            WelcomePane(state);
+        } else {
+            CLAY(CLAY_ID("Root Pane Area"), {
+                .layout = { .sizing = expand },
+                .border = { .width = { .top = 1 }, .color = ui_resolve_color(state, state->ui.roles.border_inactive) }
+            }) {
+                PaneContent(state, root, 1, 0, 0);
+            }
+        }
+        if (term_vis)
+            TerminalPanel(state);
+    }
+}
+
 Clay_RenderCommandArray create_app_layout(AppState *state, float delta_time) {
     Clay_Sizing layoutExpand = {
         .width  = CLAY_SIZING_GROW(0),
@@ -83,27 +108,11 @@ Clay_RenderCommandArray create_app_layout(AppState *state, float delta_time) {
         .backgroundColor = ui_resolve_color(state, state->ui.roles.bar_bg)
     }) {
         GlobalHeader(state);
-        Pane *root = pane_get_root();
-        bool term_vis = state->terminal.visible;
-        bool term_horiz = (state->terminal.dock == TERM_DOCK_HORIZONTAL);
-        CLAY(CLAY_ID("Main Split Container"), {
-            .layout = {
-                .sizing = layoutExpand,
-                .layoutDirection = (term_vis && !term_horiz) ? CLAY_LEFT_TO_RIGHT : CLAY_TOP_TO_BOTTOM,
-            }
+        CLAY(CLAY_ID("Workspace"), {
+            .layout = { .sizing = layoutExpand, .layoutDirection = CLAY_LEFT_TO_RIGHT },
         }) {
-            if (!root) {
-                WelcomePane(state);
-            } else {
-                CLAY(CLAY_ID("Root Pane Area"), {
-                    .layout = { .sizing = layoutExpand },
-                    .border = { .width = { .top = 1 }, .color = ui_resolve_color(state, state->ui.roles.border_inactive) }
-                }) {
-                    PaneContent(state, root, 1, 0, 0);
-                }
-            }
-            if (term_vis)
-                TerminalPanel(state);
+            explorer_render(state);
+            MainContent(state, layoutExpand);
         }
         StatusBar(state);
     }
@@ -112,5 +121,7 @@ Clay_RenderCommandArray create_app_layout(AppState *state, float delta_time) {
         WhichKey(state);
     MinibufPalette(state);
 
-    return Clay_EndLayout(delta_time);
+    Clay_RenderCommandArray commands = Clay_EndLayout(delta_time);
+    explorer_layout_done(state);
+    return commands;
 }

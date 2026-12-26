@@ -23,7 +23,7 @@
     save-buffer save-buffer-as open-file open-project read-file
     buffer-new buffer-rename switch-to-buffer buffer-close tab-new
     eval-expression
-    file-picker file-picker-open!
+    file-picker file-picker-open! explorer-toggle
     search-backspace search-confirm search-cancel
     search-forward-char search-backward-char
     search-shift-forward-char search-shift-backward-char

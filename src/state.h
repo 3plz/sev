@@ -9,6 +9,7 @@
 #include <chibi/eval.h>
 
 #include "file_scanner.h"
+#include "explorer/explorer.h"
 #include "lsp/lsp.h"
 #include "lsp/install/lsp_install.h"
 #include "terminal/terminal.h"
@@ -234,6 +235,7 @@ typedef struct AppState {
     WhichKeyState which_key;
     TooltipState  tooltip;
     FileScanner       scanner;
+    Explorer          *explorer;
     LspManager        lsp;
     LspInstallManager lsp_install;
     TerminalManager   terminal;

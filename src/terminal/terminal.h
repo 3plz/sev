@@ -91,8 +91,7 @@ size_t terminal_encode_key(const KeyEvent *ev, bool app_cursor, char *out, size_
 bool terminal_point_in_panel(const TerminalManager *mgr, float x, float y);
 bool terminal_point_in_divider(const TerminalManager *mgr, float x, float y);
 void terminal_divider_drag_update(TerminalManager *mgr, float x, float y,
-                                  float win_w, float win_h,
-                                  float header_h, float status_h);
+                                  float content_w, float content_h);
 
 // Read-only queries for renderer (src/display/terminal.c)
 const struct eazyterm *terminal_get_emu(const TerminalManager *mgr);

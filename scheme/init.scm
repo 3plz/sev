@@ -24,6 +24,7 @@
 (define base-spc-map (make-keymap))
 (%set-keymap-name! base-spc-map "leader")
 (bind-prefix! global-keymap "space" base-spc-map)
+(set-key! base-spc-map "e" 'explorer-toggle)
 
 ;; SPC b — buffer operations available on welcome screen
 (define base-buffer-map (make-keymap))
