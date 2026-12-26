@@ -5,8 +5,8 @@
 
 size_t terminal_encode_utf8(uint32_t cp, char *out, size_t out_sz) {
     if (!out || out_sz == 0) return 0;
+    if (cp >= 0xD800u && cp <= 0xDFFFu) return 0;
     if (cp <= 0x7Fu) {
-        if (out_sz < 1) return 0;
         out[0] = (char)cp;
         return 1;
     }
@@ -52,8 +52,8 @@ static size_t emit_str(const char *s, char *out, size_t out_sz) {
 static size_t emit_cursor_key(char final_ch, uint16_t mods, bool app_cursor, char *out, size_t out_sz) {
     int mod = csi_modifier(mods);
     if (mod > 1) {
-        int n = snprintf(out, out_sz, "\x1b[1;%d%c", mod, final_ch);
-        return (n > 0 && (size_t)n < out_sz) ? (size_t)n : 0;
+        char seq[] = { '\x1b', '[', '1', ';', (char)('0' + mod), final_ch, '\0' };
+        return emit_str(seq, out, out_sz);
     }
     char seq[4] = { '\x1b', app_cursor ? 'O' : '[', final_ch, '\0' };
     return emit_str(seq, out, out_sz);
@@ -61,22 +61,17 @@ static size_t emit_cursor_key(char final_ch, uint16_t mods, bool app_cursor, cha
 
 static size_t emit_tilde_key(int code, uint16_t mods, char *out, size_t out_sz) {
     int mod = csi_modifier(mods);
+    char seq[16];
     int n = (mod > 1)
-        ? snprintf(out, out_sz, "\x1b[%d;%d~", code, mod)
-        : snprintf(out, out_sz, "\x1b[%d~", code);
-    return (n > 0 && (size_t)n < out_sz) ? (size_t)n : 0;
+        ? snprintf(seq, sizeof(seq), "\x1b[%d;%d~", code, mod)
+        : snprintf(seq, sizeof(seq), "\x1b[%d~", code);
+    return (n > 0 && (size_t)n < sizeof(seq)) ? emit_str(seq, out, out_sz) : 0;
 }
 
 static size_t emit_fn_key(int fnum, uint16_t mods, char *out, size_t out_sz) {
-    int mod = csi_modifier(mods);
     if (fnum >= 1 && fnum <= 4) {
         static const char finals[4] = { 'P', 'Q', 'R', 'S' };
-        if (mod > 1) {
-            int n = snprintf(out, out_sz, "\x1b[1;%d%c", mod, finals[fnum - 1]);
-            return (n > 0 && (size_t)n < out_sz) ? (size_t)n : 0;
-        }
-        char seq[4] = { '\x1b', 'O', finals[fnum - 1], '\0' };
-        return emit_str(seq, out, out_sz);
+        return emit_cursor_key(finals[fnum - 1], mods, true, out, out_sz);
     }
     static const int codes[] = {
         /* F5..F12 */ 15, 17, 18, 19, 20, 21, 23, 24
@@ -120,10 +115,9 @@ size_t terminal_encode_key(const KeyEvent *ev, bool app_cursor, char *out, size_
     }
 
     // KEYEVENT_CHAR
-    size_t pos = 0;
-    if ((ev->mods & MOD_META) && out_sz > 1) {
-        out[pos++] = '\x1b';
-    }
+    if (ev->type != KEYEVENT_CHAR) return 0;
+    size_t pos = (ev->mods & MOD_META) ? 1 : 0;
+    if (out_sz <= pos) return 0;
 
     if (ev->mods & MOD_CTRL) {
         uint32_t cp = ev->codepoint;
@@ -139,13 +133,13 @@ size_t terminal_encode_key(const KeyEvent *ev, bool app_cursor, char *out, size_
         else if (cp == '_' || cp == '/') { ctrl_byte = 0x1F; valid = true; }
         else if (cp == '?')              { ctrl_byte = 0x7F; valid = true; }
         if (!valid) return 0;
-        if (pos < out_sz) {
-            out[pos++] = ctrl_byte;
-            return pos;
-        }
-        return 0;
+        if (pos) out[0] = '\x1b';
+        out[pos] = ctrl_byte;
+        return pos + 1;
     }
 
     size_t n = terminal_encode_utf8(ev->codepoint, out + pos, out_sz - pos);
-    return n > 0 ? pos + n : 0;
+    if (!n) return 0;
+    if (pos) out[0] = '\x1b';
+    return pos + n;
 }

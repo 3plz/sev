@@ -76,10 +76,29 @@ void test_encode_special_keys(void) {
     assert_encoded(&f5, false, "\x1b[15~");
 }
 
+void test_encode_respects_output_size(void) {
+    char buf[6];
+    KeyEvent meta = { .type = KEYEVENT_CHAR, .mods = MOD_META, .codepoint = 'x' };
+    TEST_ASSERT_EQUAL_size_t(0, terminal_encode_key(&meta, false, buf, 1));
+    TEST_ASSERT_EQUAL_size_t(2, terminal_encode_key(&meta, false, buf, 2));
+    TEST_ASSERT_EQUAL_MEMORY("\x1bx", buf, 2);
+
+    KeyEvent right = { .type = KEYEVENT_SPECIAL, .mods = MOD_CTRL, .keycode = KEY_RIGHT };
+    TEST_ASSERT_EQUAL_size_t(0, terminal_encode_key(&right, false, buf, sizeof(buf) - 1));
+    TEST_ASSERT_EQUAL_size_t(6, terminal_encode_key(&right, false, buf, sizeof(buf)));
+    TEST_ASSERT_EQUAL_MEMORY("\x1b[1;5C", buf, 6);
+
+    KeyEvent del = { .type = KEYEVENT_SPECIAL, .keycode = KEY_DELETE };
+    TEST_ASSERT_EQUAL_size_t(4, terminal_encode_key(&del, false, buf, 4));
+    TEST_ASSERT_EQUAL_MEMORY("\x1b[3~", buf, 4);
+    TEST_ASSERT_EQUAL_size_t(0, terminal_encode_utf8(0xD800, buf, sizeof(buf)));
+}
+
 int main(void) {
     UNITY_BEGIN();
     RUN_TEST(test_encode_utf8);
     RUN_TEST(test_encode_ctrl_and_meta);
     RUN_TEST(test_encode_special_keys);
+    RUN_TEST(test_encode_respects_output_size);
     return UNITY_END();
 }

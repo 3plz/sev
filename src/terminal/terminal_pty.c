@@ -76,6 +76,43 @@ static size_t ring_pop(TerminalPty *pty, char *out, size_t cap) {
     return n;
 }
 
+static pid_t wait_for_child(pid_t pid, int *status, int options) {
+    pid_t result;
+    do {
+        result = waitpid(pid, status, options);
+    } while (result < 0 && errno == EINTR);
+    return result;
+}
+
+static bool reap_child(TerminalPty *pty) {
+    int status;
+    pid_t result = wait_for_child(pty->pid, &status, WNOHANG);
+    if (result == 0) return false;
+
+    int exit_status = -1;
+    if (result == pty->pid) {
+        if (WIFEXITED(status)) exit_status = WEXITSTATUS(status);
+        else if (WIFSIGNALED(status)) exit_status = 128 + WTERMSIG(status);
+    }
+    SDL_LockMutex(pty->lock);
+    pty->exit_status = exit_status;
+    SDL_UnlockMutex(pty->lock);
+    SDL_SetAtomicInt(&pty->exited, 1);
+    push_wakeup(pty->wakeup_code);
+    return true;
+}
+
+static void terminate_child(pid_t pid) {
+    int status;
+    if (wait_for_child(pid, &status, WNOHANG) != 0) return;
+    kill(pid, SIGHUP);
+    SDL_Delay(50);
+    if (wait_for_child(pid, &status, WNOHANG) == 0) {
+        kill(pid, SIGKILL);
+        wait_for_child(pid, &status, 0);
+    }
+}
+
 static int pty_reader_main(void *ud) {
     TerminalPty *pty = ud;
     char buf[8192];
@@ -91,19 +128,7 @@ static int pty_reader_main(void *ud) {
             break;
         }
         if (pr == 0) {
-            // Check whether child exited quietly with no trailing bytes.
-            int status = 0;
-            pid_t wp = waitpid(pty->pid, &status, WNOHANG);
-            if (wp == pty->pid) {
-                SDL_LockMutex(pty->lock);
-                pty->exit_status = WIFEXITED(status) ? WEXITSTATUS(status)
-                                 : WIFSIGNALED(status) ? (128 + WTERMSIG(status))
-                                 : -1;
-                SDL_UnlockMutex(pty->lock);
-                SDL_SetAtomicInt(&pty->exited, 1);
-                push_wakeup(pty->wakeup_code);
-                break;
-            }
+            if (reap_child(pty)) return 0;
             continue;
         }
 
@@ -131,35 +156,9 @@ static int pty_reader_main(void *ud) {
         }
     }
 
-    if (!SDL_GetAtomicInt(&pty->exited) && pty->pid > 0) {
-        int status = 0;
-        pid_t wp = waitpid(pty->pid, &status, WNOHANG);
-        if (wp == pty->pid) {
-            SDL_LockMutex(pty->lock);
-            pty->exit_status = WIFEXITED(status) ? WEXITSTATUS(status)
-                             : WIFSIGNALED(status) ? (128 + WTERMSIG(status))
-                             : -1;
-            SDL_UnlockMutex(pty->lock);
-            SDL_SetAtomicInt(&pty->exited, 1);
-            push_wakeup(pty->wakeup_code);
-        } else if (!SDL_GetAtomicInt(&pty->stop)) {
-            // Slave side closed; reap child briefly so UI reports exit promptly.
-            for (int i = 0; i < 20 && !SDL_GetAtomicInt(&pty->stop); i++) {
-                wp = waitpid(pty->pid, &status, WNOHANG);
-                if (wp == pty->pid) {
-                    SDL_LockMutex(pty->lock);
-                    pty->exit_status = WIFEXITED(status) ? WEXITSTATUS(status)
-                                     : WIFSIGNALED(status) ? (128 + WTERMSIG(status))
-                                     : -1;
-                    SDL_UnlockMutex(pty->lock);
-                    SDL_SetAtomicInt(&pty->exited, 1);
-                    push_wakeup(pty->wakeup_code);
-                    break;
-                }
-                SDL_Delay(10);
-            }
-        }
-    }
+    // The slave can close before the shell finishes exiting.
+    while (!SDL_GetAtomicInt(&pty->stop) && !reap_child(pty))
+        SDL_Delay(25);
 
     return 0;
 }
@@ -170,6 +169,17 @@ static const char *resolve_shell(void) {
         return sh;
     if (access("/bin/bash", X_OK) == 0) return "/bin/bash";
     return "/bin/sh";
+}
+
+static char **shell_environment(void) {
+    SDL_Environment *env = SDL_CreateEnvironment(true);
+    if (!env) return NULL;
+    char **vars = NULL;
+    if (SDL_SetEnvironmentVariable(env, "TERM", "xterm-256color", true) &&
+        SDL_SetEnvironmentVariable(env, "COLORTERM", "truecolor", true))
+        vars = SDL_GetEnvironmentVariables(env);
+    SDL_DestroyEnvironment(env);
+    return vars;
 }
 
 TerminalPty *terminal_pty_spawn(const char *cwd, int cols, int rows, int wakeup_event_code) {
@@ -186,53 +196,51 @@ TerminalPty *terminal_pty_spawn(const char *cwd, int cols, int rows, int wakeup_
     if (openpty(&master_fd, &slave_fd, NULL, NULL, &ws) != 0)
         return NULL;
 
-    fcntl(master_fd, F_SETFD, FD_CLOEXEC);
-    fcntl(slave_fd,  F_SETFD, FD_CLOEXEC);
-
-    const char *shell = resolve_shell();
-
-    pid_t pid = fork();
-    if (pid < 0) {
+    int flags = fcntl(master_fd, F_GETFL);
+    if (flags < 0 || fcntl(master_fd, F_SETFL, flags | O_NONBLOCK) < 0 ||
+        fcntl(master_fd, F_SETFD, FD_CLOEXEC) < 0 || fcntl(slave_fd, F_SETFD, FD_CLOEXEC) < 0) {
         close(master_fd);
         close(slave_fd);
         return NULL;
     }
 
+    const char *shell = resolve_shell();
+    char *const argv[] = { (char *)shell, NULL };
+    char **env = shell_environment();
+    if (!env) {
+        close(master_fd);
+        close(slave_fd);
+        return NULL;
+    }
+
+    pid_t pid = fork();
     if (pid == 0) {
         // Child process: attach slave PTY as controlling terminal and exec shell.
         close(master_fd);
-        if (setsid() < 0) _exit(127);
-        ioctl(slave_fd, TIOCSCTTY, 0);
+        if (setsid() < 0 || ioctl(slave_fd, TIOCSCTTY, 0) < 0) _exit(127);
 
-        dup2(slave_fd, STDIN_FILENO);
-        dup2(slave_fd, STDOUT_FILENO);
-        dup2(slave_fd, STDERR_FILENO);
+        if (dup2(slave_fd, STDIN_FILENO) < 0 || dup2(slave_fd, STDOUT_FILENO) < 0 ||
+            dup2(slave_fd, STDERR_FILENO) < 0) _exit(127);
         if (slave_fd > STDERR_FILENO)
             close(slave_fd);
+        else if (fcntl(slave_fd, F_SETFD, 0) < 0)
+            _exit(127);
 
-        if (cwd && cwd[0] != '\0') {
-            if (chdir(cwd) != 0) {
-                // Keep inherited cwd if target cannot be entered.
-            }
-        }
-
-        setenv("TERM", "xterm-256color", 1);
-        setenv("COLORTERM", "truecolor", 1);
-
-        execl(shell, shell, (char *)NULL);
+        if (cwd && cwd[0] != '\0') (void)chdir(cwd);
+        execve(shell, argv, env);
         _exit(127);
     }
 
+    SDL_free(env);
     close(slave_fd);
-
-    int flags = fcntl(master_fd, F_GETFL, 0);
-    if (flags >= 0)
-        fcntl(master_fd, F_SETFL, flags | O_NONBLOCK);
+    if (pid < 0) {
+        close(master_fd);
+        return NULL;
+    }
 
     TerminalPty *pty = calloc(1, sizeof(*pty));
     if (!pty) {
-        kill(pid, SIGHUP);
-        waitpid(pid, NULL, 0);
+        terminate_child(pid);
         close(master_fd);
         return NULL;
     }
@@ -248,25 +256,13 @@ TerminalPty *terminal_pty_spawn(const char *cwd, int cols, int rows, int wakeup_
     SDL_SetAtomicInt(&pty->exited, 0);
 
     if (!pty->ring || !pty->lock || !pty->write_lock) {
-        kill(pid, SIGHUP);
-        waitpid(pid, NULL, 0);
-        close(master_fd);
-        free(pty->ring);
-        if (pty->lock) SDL_DestroyMutex(pty->lock);
-        if (pty->write_lock) SDL_DestroyMutex(pty->write_lock);
-        free(pty);
+        terminal_pty_destroy(pty);
         return NULL;
     }
 
     pty->reader = SDL_CreateThread(pty_reader_main, "sev-term-pty", pty);
     if (!pty->reader) {
-        kill(pid, SIGHUP);
-        waitpid(pid, NULL, 0);
-        close(master_fd);
-        free(pty->ring);
-        SDL_DestroyMutex(pty->lock);
-        SDL_DestroyMutex(pty->write_lock);
-        free(pty);
+        terminal_pty_destroy(pty);
         return NULL;
     }
 
@@ -331,27 +327,12 @@ void terminal_pty_destroy(TerminalPty *pty) {
     if (!pty) return;
     SDL_SetAtomicInt(&pty->stop, 1);
 
-    if (pty->pid > 0 && !SDL_GetAtomicInt(&pty->exited)) {
-        kill(pty->pid, SIGHUP);
-    }
-
-    if (pty->reader) {
+    if (pty->reader)
         SDL_WaitThread(pty->reader, NULL);
-        pty->reader = NULL;
-    }
 
-    if (pty->pid > 0 && !SDL_GetAtomicInt(&pty->exited)) {
-        int status = 0;
-        pid_t wp = waitpid(pty->pid, &status, WNOHANG);
-        if (wp == 0) {
-            SDL_Delay(50);
-            wp = waitpid(pty->pid, &status, WNOHANG);
-        }
-        if (wp == 0) {
-            kill(pty->pid, SIGKILL);
-            waitpid(pty->pid, &status, 0);
-        }
-    }
+    // The reader owns waitpid until it has stopped.
+    if (!SDL_GetAtomicInt(&pty->exited))
+        terminate_child(pty->pid);
 
     if (pty->master_fd >= 0) {
         close(pty->master_fd);
