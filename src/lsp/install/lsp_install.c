@@ -102,9 +102,13 @@ static void record_manifest_entry(LspInstallJob *job,
                                   const char *bin,
                                   const char *dir) {
     LspManifest m;
-    lsp_manifest_load(job->root_dir, &m);
+    if (!lsp_manifest_load(job->root_dir, &m)) {
+        install_logf(job->mgr, "Cannot read installation manifest for %s", id);
+        return;
+    }
     lsp_manifest_set(&m, id, version, kind, bin, dir);
-    lsp_manifest_save(job->root_dir, &m);
+    if (!lsp_manifest_save(job->root_dir, &m))
+        install_logf(job->mgr, "Cannot save installation manifest for %s", id);
 }
 
 // ---- Install recipes --------------------------------------------------------

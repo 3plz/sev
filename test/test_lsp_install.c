@@ -216,13 +216,17 @@ void test_manifest_roundtrip_and_root_dir(void) {
     lsp_install_rm_rf(tmp_dir);
     TEST_ASSERT_TRUE(lsp_install_mkdir_p(tmp_dir));
 
+    LspManifest loaded;
+    TEST_ASSERT_TRUE(lsp_manifest_load(tmp_dir, &loaded));
+    TEST_ASSERT_EQUAL_INT(0, loaded.count);
+
     LspManifest m;
     memset(&m, 0, sizeof(m));
     lsp_manifest_set(&m, "ruff", "v0.12.0", "gh-release", "ruff", "ruff");
+    TEST_ASSERT_TRUE(lsp_manifest_save(tmp_dir, &m));
     lsp_manifest_set(&m, "pyright", "npm-latest", "npm", "pyright-langserver", "pyright");
     TEST_ASSERT_TRUE(lsp_manifest_save(tmp_dir, &m));
 
-    LspManifest loaded;
     TEST_ASSERT_TRUE(lsp_manifest_load(tmp_dir, &loaded));
     TEST_ASSERT_EQUAL_INT(2, loaded.count);
     TEST_ASSERT_TRUE(lsp_manifest_has(&loaded, "ruff"));

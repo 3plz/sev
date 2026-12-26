@@ -68,6 +68,24 @@ void test_json_dynamic_token_growth(void) {
     free(arr);
 }
 
+void test_json_value_types_and_nested_lookup(void) {
+    const char *json = "{\"nested\":[{\"key\":[]},[1]],\"flag\":\"true\",\"value\":true}";
+    LspJsonDoc doc;
+    bool value = false;
+    TEST_ASSERT_TRUE(lsp_json_parse(&doc, json, strlen(json)));
+    int nested = lsp_json_obj_get(&doc, 0, "nested");
+    TEST_ASSERT_TRUE(lsp_json_tok_is_arr(&doc, lsp_json_arr_get(&doc, nested, 1)));
+    TEST_ASSERT_FALSE(lsp_json_tok_bool(&doc, lsp_json_obj_get(&doc, 0, "flag"), &value));
+    int boolean = lsp_json_obj_get(&doc, 0, "value");
+    TEST_ASSERT_TRUE(lsp_json_tok_bool(&doc, boolean, &value));
+    TEST_ASSERT_TRUE(value);
+    TEST_ASSERT_NULL(lsp_json_tok_strdup(&doc, boolean));
+    lsp_json_free(&doc);
+
+    TEST_ASSERT_FALSE(lsp_json_parse(&doc, " ", 1));
+    TEST_ASSERT_NULL(doc.tokens);
+}
+
 // ---- Content-Length framing -------------------------------------------------
 
 void test_frame_encode_and_partial_decode(void) {
@@ -313,6 +331,7 @@ int main(void) {
     RUN_TEST(test_json_string_escaping);
     RUN_TEST(test_json_parse_unescape_and_surrogate_pair);
     RUN_TEST(test_json_dynamic_token_growth);
+    RUN_TEST(test_json_value_types_and_nested_lookup);
     RUN_TEST(test_frame_encode_and_partial_decode);
     RUN_TEST(test_frame_extra_headers_and_malformed_recovery);
     RUN_TEST(test_uri_path_roundtrip);

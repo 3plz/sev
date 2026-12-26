@@ -46,7 +46,7 @@ int  lsp_json_subtree_size(const LspJsonDoc *doc, int tok_idx);
 bool lsp_json_tok_int(const LspJsonDoc *doc, int tok_idx, int64_t *out);
 bool lsp_json_tok_bool(const LspJsonDoc *doc, int tok_idx, bool *out);
 // Returns malloc'd unescaped string (handles \n, \r, \t, \", \\, \/, \b, \f, \uXXXX).
-// Caller must free(). Returns NULL if tok_idx is invalid or OOM.
+// Caller must free(). Returns NULL if tok_idx is not a string or on OOM.
 char *lsp_json_tok_strdup(const LspJsonDoc *doc, int tok_idx);
 // Returns value token index for key in object tok obj_idx, or -1 if missing.
 int  lsp_json_obj_get(const LspJsonDoc *doc, int obj_idx, const char *key);

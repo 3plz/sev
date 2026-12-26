@@ -134,7 +134,8 @@ char *lsp_frame_encode(const char *json, size_t json_len, size_t *out_len) {
     if (!json) return NULL;
     char hdr[64];
     int hlen = snprintf(hdr, sizeof(hdr), "Content-Length: %zu\r\n\r\n", json_len);
-    if (hlen < 0) return NULL;
+    if (hlen < 0 || (size_t)hlen >= sizeof(hdr) || json_len > SIZE_MAX - (size_t)hlen - 1)
+        return NULL;
     size_t total = (size_t)hlen + json_len;
     char *out = malloc(total + 1);
     if (!out) return NULL;
@@ -612,6 +613,7 @@ static bool parse_position(const LspJsonDoc *doc, int pos_idx, uint32_t *line_ou
     int64_t line = 0, ch = 0;
     if (!lsp_json_tok_int(doc, line_idx, &line) || !lsp_json_tok_int(doc, char_idx, &ch))
         return false;
+    if (line > UINT32_MAX || ch > UINT32_MAX) return false;
     *line_out = line > 0 ? (uint32_t)line : 0u;
     *char_out = ch   > 0 ? (uint32_t)ch   : 0u;
     return true;
@@ -638,9 +640,8 @@ bool lsp_parse_diagnostics_params(const LspJsonDoc *doc, int params_idx,
     }
 
     size_t count = 0;
-    for (int i = 0; i < n; i++) {
-        int d_idx = lsp_json_arr_get(doc, arr_idx, i);
-        if (d_idx < 0) continue;
+    int end = arr_idx + lsp_json_subtree_size(doc, arr_idx);
+    for (int d_idx = arr_idx + 1; d_idx < end; d_idx += lsp_json_subtree_size(doc, d_idx)) {
         int range_idx = lsp_json_obj_get(doc, d_idx, "range");
         int start_idx = lsp_json_obj_get(doc, range_idx, "start");
         int end_idx   = lsp_json_obj_get(doc, range_idx, "end");
@@ -649,7 +650,7 @@ bool lsp_parse_diagnostics_params(const LspJsonDoc *doc, int params_idx,
             continue;
         if (!parse_position(doc, end_idx, &d->end_line, &d->end_char)) {
             d->end_line = d->start_line;
-            d->end_char = d->start_char + 1;
+            d->end_char = d->start_char < UINT32_MAX ? d->start_char + 1 : d->start_char;
         }
         int64_t sev = 1;
         int sev_idx = lsp_json_obj_get(doc, d_idx, "severity");

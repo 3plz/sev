@@ -47,7 +47,6 @@ typedef struct LspServer {
     size_t          lang_count;
 
     bool            initialized;
-    bool            shutting_down;
     SDL_AtomicInt   dead;
     SDL_AtomicInt   stop;
 
@@ -157,8 +156,8 @@ static LspMsgNode *server_dequeue_all(LspServer *srv) {
     LspMsgNode *head = srv->in_head;
     srv->in_head = NULL;
     srv->in_tail = NULL;
-    SDL_UnlockMutex(srv->in_mutex);
     SDL_SetAtomicInt(&srv->wakeup_pending, 0);
+    SDL_UnlockMutex(srv->in_mutex);
     return head;
 }
 
@@ -231,24 +230,32 @@ static bool server_send_json(LspServer *srv, const char *json) {
         ok = false;
         break;
     }
-    if (ok) SDL_FlushIO(srv->stdin_stream);
+    if (ok) ok = SDL_FlushIO(srv->stdin_stream);
+    if (!ok) {
+        // A partial frame leaves the server waiting for the rest of its body.
+        SDL_SetAtomicInt(&srv->dead, 1);
+        push_lsp_event();
+    }
     free(frame);
     return ok;
 }
 
 static int server_track_request(LspServer *srv, LspReqKind kind, const char *uri) {
-    int id = srv->next_id++;
-    if (srv->pending_count >= srv->pending_cap) {
+    if (srv->next_id == INT_MAX) return 0;
+    if (srv->pending_count == srv->pending_cap) {
         size_t new_cap = srv->pending_cap ? srv->pending_cap * 2 : 16;
-        LspPendingReq *np = realloc(srv->pending, new_cap * sizeof(LspPendingReq));
-        if (!np) return id;
-        srv->pending = np;
+        size_t bytes;
+        if (new_cap <= srv->pending_cap ||
+            !SDL_size_mul_check_overflow(new_cap, sizeof(*srv->pending), &bytes)) return 0;
+        LspPendingReq *pending = realloc(srv->pending, bytes);
+        if (!pending) return 0;
+        srv->pending = pending;
         srv->pending_cap = new_cap;
     }
-    LspPendingReq *r = &srv->pending[srv->pending_count++];
-    r->id   = id;
-    r->kind = kind;
-    r->uri  = uri ? strdup(uri) : NULL;
+    char *request_uri = uri ? strdup(uri) : NULL;
+    if (uri && !request_uri) return 0;
+    int id = srv->next_id++;
+    srv->pending[srv->pending_count++] = (LspPendingReq){ id, kind, request_uri };
     return id;
 }
 
@@ -572,7 +579,7 @@ static void handle_server_message(AppState *state, LspServer *srv, const char *j
     if (id_idx >= 0) {
         // Response to client request
         int64_t resp_id = 0;
-        if (!lsp_json_tok_int(&doc, id_idx, &resp_id)) {
+        if (!lsp_json_tok_int(&doc, id_idx, &resp_id) || resp_id <= 0 || resp_id > INT_MAX) {
             lsp_json_free(&doc);
             return;
         }
@@ -668,7 +675,7 @@ static void server_destroy(LspServer *srv, bool graceful) {
     if (!srv) return;
     if (graceful && srv->initialized && !SDL_GetAtomicInt(&srv->dead)) {
         int id = server_track_request(srv, LSP_REQ_SHUTDOWN, NULL);
-        char *sd = lsp_build_shutdown(id);
+        char *sd = id ? lsp_build_shutdown(id) : NULL;
         if (sd) { server_send_json(srv, sd); free(sd); }
         char *ex = lsp_build_exit();
         if (ex) { server_send_json(srv, ex); free(ex); }
@@ -693,8 +700,10 @@ static void server_destroy(LspServer *srv, bool graceful) {
     srv->stdin_stream  = NULL;
     srv->stdout_stream = NULL;
 
-    free_msg_list(server_dequeue_all(srv));
-    if (srv->in_mutex) SDL_DestroyMutex(srv->in_mutex);
+    if (srv->in_mutex) {
+        free_msg_list(server_dequeue_all(srv));
+        SDL_DestroyMutex(srv->in_mutex);
+    }
 
     for (size_t i = 0; i < srv->pending_count; i++)
         free(srv->pending[i].uri);
@@ -808,7 +817,7 @@ static LspServer *spawn_server(const char *root, const char *cmdline) {
     }
 
     int init_id = server_track_request(srv, LSP_REQ_INIT, NULL);
-    char *init_msg = lsp_build_initialize(init_id, srv->root_uri, (int)getpid());
+    char *init_msg = init_id ? lsp_build_initialize(init_id, srv->root_uri, (int)getpid()) : NULL;
     bool sent = init_msg && server_send_json(srv, init_msg);
     free(init_msg);
     if (!sent) {
@@ -1072,11 +1081,16 @@ static bool send_pos_command(AppState *state, LspReqKind kind) {
     free(text);
 
     int id = server_track_request(att->server, kind, att->uri);
+    if (!id) return false;
     char *req = (kind == LSP_REQ_HOVER)
         ? lsp_build_hover(id, att->uri, line0, char16)
         : lsp_build_definition(id, att->uri, line0, char16);
     bool ok = req && server_send_json(att->server, req);
     free(req);
+    if (!ok) {
+        LspPendingReq pending;
+        if (server_pop_request(att->server, id, &pending)) free(pending.uri);
+    }
     return ok;
 }
 

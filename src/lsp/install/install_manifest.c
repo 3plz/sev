@@ -1,5 +1,6 @@
 #ifndef __EMSCRIPTEN__
 
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -18,7 +19,7 @@ bool lsp_manifest_load(const char *root_dir, LspManifest *m) {
     char path[LSP_INSTALL_PATH_MAX];
     manifest_path(root_dir, path, sizeof(path));
     FILE *f = fopen(path, "rb");
-    if (!f) return true; // missing manifest == empty manifest
+    if (!f) return errno == ENOENT;
 
     if (fseek(f, 0, SEEK_END) != 0) { fclose(f); return false; }
     long sz = ftell(f);
@@ -29,6 +30,10 @@ bool lsp_manifest_load(const char *root_dir, LspManifest *m) {
     if (!buf) { fclose(f); return false; }
     size_t nread = fread(buf, 1, (size_t)sz, f);
     fclose(f);
+    if (nread != (size_t)sz) {
+        free(buf);
+        return false;
+    }
     buf[nread] = '\0';
 
     LspJsonDoc doc;
@@ -120,11 +125,7 @@ bool lsp_manifest_save(const char *root_dir, const LspManifest *m) {
         remove(tmp);
         return false;
     }
-    if (rename(tmp, path) != 0) {
-#ifdef _WIN32
-        remove(path);
-        if (rename(tmp, path) == 0) return true;
-#endif
+    if (!SDL_RenamePath(tmp, path)) {
         remove(tmp);
         return false;
     }

@@ -4,6 +4,7 @@
 #include "../../vendored/jsmn.h"
 
 #include <errno.h>
+#include <limits.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -135,7 +136,7 @@ char *lsp_sb_take(LspStrBuf *sb) {
 
 bool lsp_json_parse(LspJsonDoc *doc, const char *src, size_t len) {
     memset(doc, 0, sizeof(*doc));
-    if (!src) return false;
+    if (!src || len > INT_MAX) return false;
     doc->src     = src;
     doc->src_len = len;
 
@@ -152,9 +153,9 @@ bool lsp_json_parse(LspJsonDoc *doc, const char *src, size_t len) {
         jsmn_parser p;
         jsmn_init(&p);
         int r = jsmn_parse(&p, src, len, doc->tokens, (unsigned int)cap);
-        if (r >= 0) {
+        if (r > 0) {
             doc->count = r;
-            return r > 0;
+            return true;
         }
         if (r == JSMN_ERROR_NOMEM) {
             if (cap > 1 << 22) {
@@ -206,22 +207,12 @@ bool lsp_json_tok_eq(const LspJsonDoc *doc, int tok_idx, const char *s) {
 int lsp_json_subtree_size(const LspJsonDoc *doc, int tok_idx) {
     if (!doc || tok_idx < 0 || tok_idx >= doc->count) return 0;
     const jsmntok_t *t = &doc->tokens[tok_idx];
-    if (t->type == JSMN_OBJECT) {
-        int pos = tok_idx + 1;
-        for (int k = 0; k < t->size && pos < doc->count; k++) {
-            pos += lsp_json_subtree_size(doc, pos); // key
-            pos += lsp_json_subtree_size(doc, pos); // value
-        }
-        return pos - tok_idx;
-    }
-    if (t->type == JSMN_ARRAY) {
-        int pos = tok_idx + 1;
-        for (int k = 0; k < t->size && pos < doc->count; k++) {
-            pos += lsp_json_subtree_size(doc, pos);
-        }
-        return pos - tok_idx;
-    }
-    return 1;
+    if (t->type != JSMN_OBJECT && t->type != JSMN_ARRAY) return 1;
+
+    // jsmn places all descendants next to their parent in source order.
+    int pos = tok_idx + 1;
+    while (pos < doc->count && doc->tokens[pos].start < t->end) pos++;
+    return pos - tok_idx;
 }
 
 bool lsp_json_tok_int(const LspJsonDoc *doc, int tok_idx, int64_t *out) {
@@ -244,6 +235,7 @@ bool lsp_json_tok_int(const LspJsonDoc *doc, int tok_idx, int64_t *out) {
 
 bool lsp_json_tok_bool(const LspJsonDoc *doc, int tok_idx, bool *out) {
     if (!doc || !out || tok_idx < 0 || tok_idx >= doc->count) return false;
+    if (doc->tokens[tok_idx].type != JSMN_PRIMITIVE) return false;
     if (lsp_json_tok_eq(doc, tok_idx, "true"))  { *out = true;  return true; }
     if (lsp_json_tok_eq(doc, tok_idx, "false")) { *out = false; return true; }
     return false;
@@ -291,7 +283,7 @@ static void append_utf8(LspStrBuf *sb, uint32_t cp) {
 }
 
 char *lsp_json_tok_strdup(const LspJsonDoc *doc, int tok_idx) {
-    if (!doc || tok_idx < 0 || tok_idx >= doc->count) return NULL;
+    if (!lsp_json_tok_is_str(doc, tok_idx)) return NULL;
     const jsmntok_t *t = &doc->tokens[tok_idx];
     const char *p   = doc->src + t->start;
     const char *end = doc->src + t->end;
@@ -316,9 +308,9 @@ char *lsp_json_tok_strdup(const LspJsonDoc *doc, int tok_idx) {
             case 't':  lsp_sb_append_char(&sb, '\t'); break;
             case 'u': {
                 uint32_t cp = 0;
-                if (p + 4 < end && parse_hex4(p + 1, &cp)) {
+                if (end - p >= 5 && parse_hex4(p + 1, &cp)) {
                     p += 4;
-                    if (cp >= 0xD800 && cp <= 0xDBFF && p + 6 < end &&
+                    if (cp >= 0xD800 && cp <= 0xDBFF && end - p >= 7 &&
                         p[1] == '\\' && p[2] == 'u') {
                         uint32_t low = 0;
                         if (parse_hex4(p + 3, &low) && low >= 0xDC00 && low <= 0xDFFF) {
@@ -326,6 +318,7 @@ char *lsp_json_tok_strdup(const LspJsonDoc *doc, int tok_idx) {
                             p += 6;
                         }
                     }
+                    if (cp >= 0xD800 && cp <= 0xDFFF) cp = 0xFFFD;
                     append_utf8(&sb, cp);
                 } else {
                     lsp_sb_append_char(&sb, 'u');
