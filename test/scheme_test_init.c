@@ -95,6 +95,10 @@ STUB0(stub_eval_buffer)
 STUB0(stub_ts_tree_string)
 STUB0(stub_ts_enable)
 STUB0(stub_ts_disable)
+STUB0(stub_search_command)
+static sexp stub_search_bar_open_p(sexp ctx, sexp self, sexp n) {
+    (void)ctx; (void)self; (void)n; return SEXP_FALSE;
+}
 STUB0(stub_clay_debug)
 STUB0(stub_prefix_arg)
 STUB0(stub_ignore)
@@ -214,16 +218,23 @@ void scheme_test_init(void) {
     }
     sexp_load_standard_ports(ctx, env, stdin, stdout, stderr, 0);
 
-    sexp_eval_string(ctx,
+    sexp result = sexp_eval_string(ctx,
         "(import (except (scheme base) equal? let-syntax letrec-syntax))",
         -1, env);
+    if (sexp_exceptionp(result)) {
+        fprintf(stderr, "scheme_test_init: failed to import (scheme base)\n");
+        sexp_print_exception(ctx, result, sexp_current_error_port(ctx));
+        exit(1);
+    }
 
     G->chibi.ctx = ctx;
     G->chibi.env = env;
 
-    // global-keymap / pane-keymap placeholders — (editor vim) references them
+    // Keymap placeholders used when (editor vim) registers its bindings.
     sexp_env_define(ctx, env, sexp_intern(ctx, "global-keymap", -1), SEXP_FALSE);
     sexp_env_define(ctx, env, sexp_intern(ctx, "pane-keymap",   -1), SEXP_FALSE);
+    sexp_env_define(ctx, env, sexp_intern(ctx, "search-keymap", -1), SEXP_FALSE);
+    sexp_env_define(ctx, env, sexp_intern(ctx, "replace-keymap", -1), SEXP_FALSE);
 
     #define SDEF(a, b, c) sexp_define_foreign(ctx, env, a, b, (sexp_proc1)c)
     #define SDEF_OPT(a, b, c) \
@@ -295,7 +306,15 @@ void scheme_test_init(void) {
 
     SDEF("%ts-tree-string",     0, stub_ts_tree_string);
     SDEF("%ts-enable!",         0, stub_ts_enable);
+    SDEF("%ts-enable-c!",       0, stub_ts_enable);
+    SDEF("%ts-enable-json!",    0, stub_ts_enable);
     SDEF("%ts-disable!",        0, stub_ts_disable);
+    SDEF("%search-open!",       0, stub_search_command);
+    SDEF("%search-open-backward!", 0, stub_search_command);
+    SDEF("%search-next!",       0, stub_search_command);
+    SDEF("%search-prev!",       0, stub_search_command);
+    SDEF("%search-cancel!",     0, stub_search_command);
+    SDEF("%search-bar-open?",   0, stub_search_bar_open_p);
 
     // Stubbed bindings ───────────────────────────────────────────────────────
     SDEF("quit",                0, stub_quit);
@@ -419,7 +438,7 @@ void scheme_test_init(void) {
     sexp meta = sexp_global(ctx, SEXP_G_META_ENV);
     sexp_env_define(ctx, meta, sexp_intern(ctx, "%editor-test-env", -1), env);
 
-    sexp result = sexp_eval_string(ctx,
+    result = sexp_eval_string(ctx,
         "(add-module! '(editor primitives) "
         " (make-module "
         "  '(quit message message-echo message-clear message-lock message-unlock "
@@ -438,7 +457,10 @@ void scheme_test_init(void) {
         "    %pane-navigate-left %pane-navigate-right "
         "    %pane-v-split-increase %pane-v-split-decrease "
         "    %pane-h-split-increase %pane-h-split-decrease "
-        "    eval-buffer %ts-tree-string %ts-enable! %ts-disable! clay-debug prefix-arg "
+        "    eval-buffer %ts-tree-string %ts-enable! %ts-enable-c! %ts-enable-json! "
+        "    %ts-disable! clay-debug prefix-arg "
+        "    %search-open! %search-open-backward! %search-next! %search-prev! "
+        "    %search-cancel! %search-bar-open? "
         "    %set-keymap-parent! %set-keymap-name! %bind-prefix! "
         "    %read-key-binding %set-key-unbound-cb! %set-mode-allows-input! ignore "
         "    %buffer-has-minor-mode? "
@@ -479,7 +501,7 @@ void scheme_test_init(void) {
         "    jump-to-matching-bracket "
         "    %set-mouse-click-handler! %set-mouse-drag-handler! "
         "    %set-welcome-keymap! "
-        "    global-keymap pane-keymap eval "
+        "    global-keymap pane-keymap search-keymap replace-keymap eval "
         "    test-reset-buffer!) "
         "  %editor-test-env '()))",
         -1, meta);
