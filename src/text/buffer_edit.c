@@ -79,72 +79,44 @@ void insert_string(Buffer *buf, const char *s) {
 bool delete_chars(Buffer *buf, int count) {
     if (!buf) return false;
 
-    int point = point_get(buf).pos;
+    GapBuf *contents = buf->contents;
+    bool backward = count > 0;
+    size_t len = backward ? (size_t)count : (size_t)-(int64_t)count;
+    size_t available = backward ? gb_front(contents) : gb_back(contents);
+    if (len > available) len = available;
+    if (len == 0) return true;
 
-    if (count > 0) {
-        if (count > point)
-            count = point;
-        uint32_t del_start = (uint32_t)(point - count);
-        TSPoint  del_start_pt = ts_byte_to_point(&buf->lt, del_start);
-        ts_buffer_edit(buf, del_start, (uint32_t)point, del_start, del_start_pt);
-        // Record deleted chars before removal (backspace: chars before point)
-        if (!buf->suppress_recording && buf->current_change) {
-            char tmp[1];
-            for (int i = 0; i < count; i++) {
-                tmp[0] = char_from_point(i - count);
-                change_record_delete(buf, point - count, tmp, 1);
-            }
-        }
-        for (int i = 0; i < count; i++) {
-            char c = char_from_point(i - 1);
-            line_backspace_char(&buf->lt, point, c);
-            if (c == '\n') {
-                if (buf->line_restore_line == buf->cur_line) {
-                    free(buf->line_restore_text);
-                    buf->line_restore_text = NULL;
-                }
-                buf->cur_line--;
-                buf->num_lines--;
-                buf->col = 0;
-            } else {
-                buf->col_saved = --(buf->col);
-            }
-        }
-        gb_backspace(buf->contents, count);
-        ts_buffer_reparse(buf);
+    size_t point = gb_front(contents);
+    size_t start = backward ? point - len : point;
+    // The deleted bytes occupy a contiguous range on one side of the gap.
+    const char *deleted = contents->buffer + (backward ? start : contents->gap_end);
+    change_record_delete(buf, start, deleted, len);
+
+    TSPoint start_pt = ts_byte_to_point(&buf->lt, (uint32_t)start);
+    ts_buffer_edit(buf, (uint32_t)start, (uint32_t)(start + len), (uint32_t)start, start_pt);
+
+    size_t old_line_count = buf->lt.count;
+    if (backward) {
+        for (size_t i = len; i > 0; i--)
+            line_backspace_char(&buf->lt, start + i, deleted[i - 1]);
+        gb_backspace(contents, len);
+        buf->col = 0;
+    } else {
+        for (size_t i = 0; i < len; i++)
+            line_delete_char(&buf->lt, start, deleted[i]);
+        gb_delete(contents, len);
     }
-    if (count < 0) {
-        if (count < -(int)(gb_back(buf->contents)))
-            count = -(int)(gb_back(buf->contents));
-        uint32_t del_start = (uint32_t)point;
-        uint32_t del_end   = (uint32_t)(point + (size_t)(-count));
-        TSPoint  del_start_pt = ts_byte_to_point(&buf->lt, del_start);
-        ts_buffer_edit(buf, del_start, del_end, del_start, del_start_pt);
-        // Record deleted chars before removal (forward delete: chars after point)
-        if (!buf->suppress_recording && buf->current_change) {
-            char tmp[1];
-            for (int i = 0; i < -count; i++) {
-                tmp[0] = char_from_point(i);
-                change_record_delete(buf, point, tmp, 1);
-            }
-        }
-        for (int i = 0; i > count; i--) {
-            char c = char_from_point(i);
-            line_delete_char(&buf->lt, point, c);
-            if (c == '\n') {
-                if (buf->line_restore_line == buf->cur_line) {
-                    free(buf->line_restore_text);
-                    buf->line_restore_text = NULL;
-                }
-                buf->num_lines--;
-            }
-        }
-        gb_delete(buf->contents, -count);
-        ts_buffer_reparse(buf);
+    if (buf->lt.count != old_line_count) {
+        free(buf->line_restore_text);
+        buf->line_restore_text = NULL;
+        buf->line_restore_len = 0;
     }
-    buf->num_chars = gb_used(buf->contents);
+    buf->num_lines = buf->lt.count;
+    buf->num_chars = gb_used(contents);
     update_point(buf);
+    buf->cur_line = line_index_at(&buf->lt, start) + 1;
     buf->col_saved = get_column(buf);
+    ts_buffer_reparse(buf);
     buf->edit_sequence++;
     return true;
 }
@@ -263,15 +235,8 @@ sexp scm_delete_range(sexp ctx, sexp self, sexp n, sexp sstart, sexp send) {
     if (end > num_chars) end = num_chars;
     int count = end - start;
     if (count <= 0) return SEXP_VOID;
-    // Move point to start, then delete forward one char at a time.
-    // Single-char delete_chars(-1) correctly updates all metadata (line table,
-    // cur_line, num_lines) on each iteration, avoiding the bulk-delete bug
-    // where char_from_point reads stale positions.
     point_set((Location){.pos = (size_t)start});
-    update_line(buf);
-    for (int i = 0; i < count; i++) {
-        delete_chars(buf, -1);
-    }
+    delete_chars(buf, -count);
     return SEXP_VOID;
 }
 
@@ -391,11 +356,7 @@ sexp scm_line_restore(sexp ctx, sexp self, sexp n) {
 
     // Delete current line content
     point_set((Location){.pos = start});
-    update_line(buf);
-    size_t count = end - start;
-    for (size_t i = 0; i < count; i++) {
-        delete_chars(buf, -1);
-    }
+    delete_chars(buf, -(int)(end - start));
 
     // Insert snapshot text
     for (size_t i = 0; i < restore_len; i++) {

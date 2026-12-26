@@ -137,9 +137,8 @@ void insert_string(Buffer *buf, const char *string);
 void replace_char(char c);
 // Replaces a string as if replace_char had been called on each of its characters.
 void replace_string(char *string);
-// Deletes the specified number of characters from the buffer.
-// Characters are removed after the point if count is positive,
-// or before the point if count is negative.
+// Deletes bytes before the point if count is positive,
+// or after the point if count is negative.
 // If the specified count extends beyond the start or end of the buffer,
 // the excess is ignored.
 bool delete_chars(Buffer *buf, int count);

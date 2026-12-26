@@ -19,6 +19,7 @@
 
 #include "test_stubs.h"
 #include "../src/text/buffer.h"
+#include "../src/text/change.h"
 #include "../src/text/location.h"
 
 static const char *FIXTURE_PATH = "/tmp/sev_test_dead_key.txt";
@@ -67,8 +68,70 @@ void test_first_j_after_file_load_moves_point(void) {
         "first j after buffer_read() did not advance point");
 }
 
+static Buffer *seed_buffer(const char *text, size_t point) {
+    Buffer *buf = buffer_create("edit-test");
+    TEST_ASSERT_NOT_NULL(buf);
+    buffer_set_current(buf);
+    insert_string(buf, text);
+    point_set((Location){.pos = point});
+    return buf;
+}
+
+static void assert_two_lines(Buffer *buf, size_t first_end, size_t second_end) {
+    const LineTable *lines = buffer_get_line_table(buf);
+    TEST_ASSERT_EQUAL_UINT(2, lines->count);
+    TEST_ASSERT_EQUAL_UINT(0, lines->lines[0].start);
+    TEST_ASSERT_EQUAL_UINT(first_end, lines->lines[0].end);
+    TEST_ASSERT_EQUAL_UINT(first_end, lines->lines[1].start);
+    TEST_ASSERT_EQUAL_UINT(second_end, lines->lines[1].end);
+}
+
+static void test_forward_delete_uses_the_target_buffer_and_merges_lines(void) {
+    Buffer *buf = seed_buffer("ab\ncd\nef", 1);
+    Buffer *other = seed_buffer("unrelated", 0);
+
+    TEST_ASSERT_TRUE(delete_chars(buf, -3));
+
+    TEST_ASSERT_EQUAL_PTR(other, buffer_get_current());
+    TEST_ASSERT_EQUAL_STRING("unrelated", buffer_text_cached(other));
+    TEST_ASSERT_EQUAL_STRING("ad\nef", buffer_text_cached(buf));
+    assert_two_lines(buf, 3, 5);
+    TEST_ASSERT_EQUAL_UINT(1, point_get(buf).pos);
+}
+
+static void test_backward_delete_keeps_the_following_line_offsets(void) {
+    Buffer *buf = seed_buffer("ab\ncd\nef", 5);
+
+    TEST_ASSERT_TRUE(delete_chars(buf, 4));
+
+    TEST_ASSERT_EQUAL_STRING("a\nef", buffer_text_cached(buf));
+    assert_two_lines(buf, 2, 4);
+    TEST_ASSERT_EQUAL_UINT(1, point_get(buf).pos);
+    TEST_ASSERT_EQUAL_INT(2, get_column(buf));
+}
+
+static void test_forward_delete_undo_restores_utf8_in_byte_order(void) {
+    Buffer *buf = seed_buffer("aé\nb", 1);
+
+    change_begin(buf);
+    TEST_ASSERT_TRUE(delete_chars(buf, -2));
+    change_end(buf);
+    TEST_ASSERT_EQUAL_STRING("a\nb", buffer_text_cached(buf));
+
+    change_undo(buf, NULL);
+    TEST_ASSERT_EQUAL_STRING("aé\nb", buffer_text_cached(buf));
+    assert_two_lines(buf, 4, 5);
+
+    change_redo(buf, NULL);
+    TEST_ASSERT_EQUAL_STRING("a\nb", buffer_text_cached(buf));
+    assert_two_lines(buf, 2, 3);
+}
+
 int main(void) {
     UNITY_BEGIN();
     RUN_TEST(test_first_j_after_file_load_moves_point);
+    RUN_TEST(test_forward_delete_uses_the_target_buffer_and_merges_lines);
+    RUN_TEST(test_backward_delete_keeps_the_following_line_offsets);
+    RUN_TEST(test_forward_delete_undo_restores_utf8_in_byte_order);
     return UNITY_END();
 }
