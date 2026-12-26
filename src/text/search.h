@@ -56,6 +56,9 @@ size_t search_session_next_match(SearchSession *s);
 // Retreat active_match_index (wraps). Returns start offset of new active match.
 size_t search_session_prev_match(SearchSession *s);
 
+// Keep the leftmost non-overlapping matches in start order and return their count.
+size_t search_matches_remove_overlaps(SearchMatch *matches, size_t count);
+
 // Expand capture-group references ($1, ${name}) in repl_template against the
 // regex match at m. Returns a malloc'd string the caller must free, or NULL
 // on any error (caller should fall back to the literal replacement text).

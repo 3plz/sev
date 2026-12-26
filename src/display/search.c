@@ -760,9 +760,7 @@ static void replace_selection_delete(SearchSession *s) {
 // after the inserted text, mirroring insert_string's contract.
 static void search_replace_match(Buffer *buf, SearchMatch m, const char *repl) {
     point_set((Location){ .pos = m.start });
-    update_line(buf);
-    size_t del_count = m.end - m.start;
-    for (size_t i = 0; i < del_count; i++) delete_chars(buf, -1);
+    delete_chars(buf, -(int)(m.end - m.start));
     insert_string(buf, repl);
 }
 
@@ -1255,6 +1253,9 @@ sexp scm_search_replace_all(sexp ctx, sexp self, sexp n) {
     const char *repl = buffer_text_cached(s->replace_buf);
     if (!repl) repl = "";
 
+    // Literal search can highlight overlapping hits. Replace each byte at most once.
+    size_t match_count = search_matches_remove_overlaps(s->matches, s->match_count);
+
     // Expand capture-group references against the pre-edit text before any
     // mutation; a failed expansion falls back to the literal text.
     char **expanded = NULL;
@@ -1262,10 +1263,10 @@ sexp scm_search_replace_all(sexp ctx, sexp self, sexp n) {
         const char *text  = buffer_text_cached(buf);
         const char *query = buffer_text_cached(s->query_buf);
         if (text && query) {
-            expanded = calloc(s->match_count, sizeof(char *));
+            expanded = calloc(match_count, sizeof(char *));
             if (expanded) {
                 size_t text_len = strlen(text);
-                for (size_t i = 0; i < s->match_count; i++)
+                for (size_t i = 0; i < match_count; i++)
                     expanded[i] = search_regex_expand_replacement(
                         text, text_len, s->matches[i], query,
                         s->case_sensitive, repl);
@@ -1277,14 +1278,14 @@ sexp scm_search_replace_all(sexp ctx, sexp self, sexp n) {
     // Back-to-front: replacement length may differ from match length, so
     // earlier (lower-offset) matches must be processed after later ones to
     // keep their stored offsets valid without a recompute mid-loop.
-    for (size_t i = s->match_count; i-- > 0; ) {
+    for (size_t i = match_count; i-- > 0; ) {
         const char *r = (expanded && expanded[i]) ? expanded[i] : repl;
         search_replace_match(buf, s->matches[i], r);
     }
     change_end(buf);
 
     if (expanded) {
-        for (size_t i = 0; i < s->match_count; i++) free(expanded[i]);
+        for (size_t i = 0; i < match_count; i++) free(expanded[i]);
         free(expanded);
     }
 

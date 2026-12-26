@@ -21,6 +21,7 @@
 #include "../src/text/buffer.h"
 #include "../src/text/change.h"
 #include "../src/text/location.h"
+#include "../src/text/search.h"
 
 static const char *FIXTURE_PATH = "/tmp/sev_test_dead_key.txt";
 
@@ -127,11 +128,30 @@ static void test_forward_delete_undo_restores_utf8_in_byte_order(void) {
     assert_two_lines(buf, 2, 3);
 }
 
+static void test_replace_all_keeps_first_hit_and_adjacent_hits(void) {
+    SearchSession search = {0};
+    const char *text = "aaa aaaa";
+    search_session_recompute(&search, text, 8, "aa", 2, 0, 8);
+    TEST_ASSERT_EQUAL_UINT(5, search.match_count);
+
+    size_t count = search_matches_remove_overlaps(search.matches, search.match_count);
+
+    TEST_ASSERT_EQUAL_UINT(3, count);
+    TEST_ASSERT_EQUAL_UINT(0, search.matches[0].start);
+    TEST_ASSERT_EQUAL_UINT(2, search.matches[0].end);
+    TEST_ASSERT_EQUAL_UINT(4, search.matches[1].start);
+    TEST_ASSERT_EQUAL_UINT(6, search.matches[1].end);
+    TEST_ASSERT_EQUAL_UINT(6, search.matches[2].start);
+    TEST_ASSERT_EQUAL_UINT(8, search.matches[2].end);
+    search_session_free(&search);
+}
+
 int main(void) {
     UNITY_BEGIN();
     RUN_TEST(test_first_j_after_file_load_moves_point);
     RUN_TEST(test_forward_delete_uses_the_target_buffer_and_merges_lines);
     RUN_TEST(test_backward_delete_keeps_the_following_line_offsets);
     RUN_TEST(test_forward_delete_undo_restores_utf8_in_byte_order);
+    RUN_TEST(test_replace_all_keeps_first_hit_and_adjacent_hits);
     return UNITY_END();
 }

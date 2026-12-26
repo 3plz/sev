@@ -228,6 +228,17 @@ size_t search_session_prev_match(SearchSession *s) {
     return s->matches[s->active_match_index].start;
 }
 
+size_t search_matches_remove_overlaps(SearchMatch *matches, size_t count) {
+    size_t kept = 0;
+    size_t end = 0;
+    for (size_t i = 0; i < count; i++) {
+        if (matches[i].start < end) continue;
+        end = matches[i].end;
+        matches[kept++] = matches[i];
+    }
+    return kept;
+}
+
 size_t search_session_replace_target(const SearchSession *s, size_t cursor_pos) {
     if (s->match_count == 0) return (size_t)-1;
 
